@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "issuedAt": "2026-01-15T12:00:00.000Z",
+  "validUntil": "2027-01-15T12:00:00.000Z",
+  "entries": [
+    {
+      "type": "domain",
+      "value": "glina.example",
+      "label": "Site oficial fictício",
+      "status": "active"
+    },
+    {
+      "type": "domain",
+      "value": "aviso.glina.example",
+      "label": "Avisos oficiais fictícios",
+      "status": "active"
+    },
+    {
+      "type": "domain",
+      "value": "antigo.glina.example",
+      "label": "Domínio antigo",
+      "status": "revoked"
+    },
+    {
+      "type": "wallet",
+      "value": "0x1111111111111111111111111111111111111111",
+      "label": "Carteira de tesouraria fictícia",
+      "status": "active"
+    },
+    {
+      "type": "channel",
+      "value": "https://glina.example/comunicados",
+      "label": "Página de comunicados",
+      "status": "active"
+    }
+  ],
+  "signer": "0x2222222222222222222222222222222222222222",
+  "signature": "0x1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
+}
