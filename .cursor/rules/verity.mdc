@@ -1,0 +1,27 @@
+---
+description: Regras gerais do Verity Glina para toda sessão
+alwaysApply: true
+---
+
+# Verity Glina
+
+Cenário fictício (Hacklab Glina 2026, Desafio 10). Dados inventados e redes de teste.
+
+- TypeScript estrito, ESM, versões npm exatas (sem `^` ou `~`).
+- Nenhum segredo real. `.env.example` só com valores falsos. `.env` e `*.db` ficam fora do Git.
+- Exemplos usam domínios `.example`. Interface em português do Brasil. Identificadores de código em inglês.
+- Mobile-first e acessível: contraste, foco visível, teclado, `lang="pt-BR"`.
+- A Lina explica e ensina. Ela não recomenda investimento e não inventa regra.
+- O verificador só responde `recognized`, `not_recognized` ou `cannot_confirm`. Nunca "seguro" nem "golpe comprovado".
+- Não escreva endpoint nem código deliberadamente vulnerável na linha principal. Falhas do laboratório só na branch `lab/vulnerable`, que não é publicada.
+- O laboratório roda só em localhost, no Docker.
+- Logger não registra senha, token, documento, semente nem chave privada.
+- Commits no padrão Conventional Commits. Não faça push salvo pedido explícito.
+
+```ts
+// ❌ registrar o corpo cru
+logger.log("info", "verify", { body: req.body });
+
+// ✅ registrar só o tipo e o desfecho
+logger.log("info", "verify", { kind, status });
+```

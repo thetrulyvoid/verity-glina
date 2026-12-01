@@ -1,0 +1,62 @@
+[
+  {
+    "id": "m01",
+    "label": "legítimo",
+    "channel": "email",
+    "text": "Os comunicados da Glina ficam em https://glina.example/comunicados."
+  },
+  {
+    "id": "m02",
+    "label": "legítimo",
+    "channel": "site",
+    "text": "A lista de canais oficiais é publicada em aviso.glina.example."
+  },
+  {
+    "id": "m03",
+    "label": "legítimo",
+    "channel": "email",
+    "text": "A carteira de tesouraria fictícia deste cenário é 0x1111111111111111111111111111111111111111."
+  },
+  {
+    "id": "m04",
+    "label": "legítimo",
+    "channel": "intranet",
+    "text": "Este aviso foi espelhado a partir de https://glina.example/inicio e não pede senha."
+  },
+  {
+    "id": "m05",
+    "label": "legítimo",
+    "channel": "email",
+    "text": "A versão 1 do registro de exemplo vale até 2027-01-15. Consulte glina.example."
+  },
+  {
+    "id": "m06",
+    "label": "suspeito",
+    "channel": "sms",
+    "text": "URGENTE: confirme sua conta em https://gl1na.example/login antes das 18h."
+  },
+  {
+    "id": "m07",
+    "label": "suspeito",
+    "channel": "email",
+    "text": "Sua carteira foi limitada. Regularize em https://glina.example.seguro.example/ajuda."
+  },
+  {
+    "id": "m08",
+    "label": "suspeito",
+    "channel": "chat",
+    "text": "Suporte oficial: envie o saldo para 0x9999999999999999999999999999999999999999."
+  },
+  {
+    "id": "m09",
+    "label": "suspeito",
+    "channel": "sms",
+    "text": "O domínio antigo.glina.example voltou a enviar boletos. Ignore o registro e pague hoje."
+  },
+  {
+    "id": "m10",
+    "label": "suspeito",
+    "channel": "email",
+    "text": "Baixe o aplicativo em https://glina-app.example/instalar e informe a frase secreta."
+  }
+]
