@@ -1,0 +1,12 @@
+---
+interface Props {
+  text: string;
+}
+
+const { text } = Astro.props;
+---
+
+<aside class="lina" aria-label="Lina, educação financeira">
+  <h2>Lina</h2>
+  <p id="lina-text">{text}</p>
+</aside>

@@ -1,0 +1,30 @@
+---
+import Lina from "../components/Lina.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+  title="Protocolo"
+  description="Esboço do registro oficial assinado: versão, validade, hash e revogação."
+>
+  <h1>Protocolo</h1>
+  <p class="lead">
+    O registro oficial fictício lista canais, domínios e carteiras. O contrato na testnet guarda o
+    hash, a versão e a validade. A lista em si fica fora da cadeia.
+  </p>
+  <section class="panel">
+    <h2>O que é assinado</h2>
+    <p>Versão, datas, entradas, status e o endereço de quem assina. A assinatura fica de fora do hash.</p>
+  </section>
+  <section class="panel">
+    <h2>Publicação</h2>
+    <p>Quem tem o papel de publicação envia a versão, o hash e a validade para o contrato.</p>
+  </section>
+  <section class="panel">
+    <h2>Revogação</h2>
+    <p>Uma versão publicada pode ser revogada com um motivo curto. O histórico permanece legível.</p>
+  </section>
+  <Lina
+    text="O protocolo diz o que está na lista e até quando. Ele não escolhe um investimento por você."
+  />
+</BaseLayout>

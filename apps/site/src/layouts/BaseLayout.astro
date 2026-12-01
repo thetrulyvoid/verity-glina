@@ -1,0 +1,61 @@
+---
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const path = Astro.url.pathname;
+const links = [
+  { href: "/", label: "Isto é oficial?" },
+  { href: "/carteira", label: "Carteira" },
+  { href: "/protocolo", label: "Protocolo" },
+  { href: "/laboratorio", label: "Laboratório" },
+  { href: "/incidente", label: "Incidente" },
+];
+---
+
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="robots" content="noindex" />
+    <title>{title} · Verity Glina</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <a class="skip" href="#conteudo">Ir para o conteúdo</a>
+    <header class="site-header">
+      <div class="shell">
+        <p class="brand">Verity Glina</p>
+        <nav aria-label="Principal">
+          <ul class="nav-list">
+            {
+              links.map((link) => (
+                <li>
+                  <a href={link.href} aria-current={path === link.href ? "page" : undefined}>
+                    {link.label}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+      </div>
+    </header>
+    <main id="conteudo" class="shell">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="shell">
+        <p>
+          Dados 100% fictícios. Não use em produção. A Lina explica e ensina; ela não recomenda
+          investimento.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

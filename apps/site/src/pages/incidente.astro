@@ -1,0 +1,28 @@
+---
+import Lina from "../components/Lina.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+  title="Incidente"
+  description="Esboço da página que explica um incidente fictício e a revogação de um canal."
+>
+  <h1>Incidente</h1>
+  <p class="lead">
+    Quando um canal deixa de ser oficial, esta página conta a linha do tempo fictícia e aponta a
+    versão revogada do registro.
+  </p>
+  <section class="panel">
+    <h2>Linha do tempo</h2>
+    <p>Espaço para os horários do incidente de demonstração. Ainda sem um caso preenchido.</p>
+  </section>
+  <section class="panel">
+    <h2>O que mudou no registro</h2>
+    <p>Qual versão foi publicada, qual entrada foi revogada e até quando a lista anterior valia.</p>
+  </section>
+  <section class="panel">
+    <h2>Como conferir</h2>
+    <p>Volte para “Isto é oficial?” e compare o valor com a versão vigente.</p>
+  </section>
+  <Lina text="Eu conto o que aconteceu no cenário fictício e para onde olhar no registro. Eu não invento um prejuízo." />
+</BaseLayout>

@@ -1,0 +1,31 @@
+---
+import Lina from "../components/Lina.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+  title="Carteira"
+  description="Esboço da leitura de transações fictícias e da classificação de risco."
+>
+  <h1>Carteira</h1>
+  <p class="lead">
+    Esta página vai mostrar uma transação fictícia em linguagem simples. Nesta fase ela ainda não
+    decodifica nada.
+  </p>
+  <section class="panel">
+    <h2>Transação fictícia</h2>
+    <p>Espaço para colar ou escolher uma transação de exemplo, sempre em rede de teste.</p>
+  </section>
+  <section class="panel">
+    <h2>Leitura</h2>
+    <p>Quem envia, quem recebe, qual ativo fictício e o que a chamada pede para aprovar.</p>
+  </section>
+  <section class="panel">
+    <h2>Classificação</h2>
+    <p>
+      O rótulo futuro descreve o tipo de pedido. Ele não diz se a pessoa deve assinar e não
+      recomenda investimento.
+    </p>
+  </section>
+  <Lina text="Quando esta tela estiver pronta, eu traduzo a transação. Eu não digo o que comprar." />
+</BaseLayout>

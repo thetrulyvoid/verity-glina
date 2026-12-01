@@ -1,0 +1,35 @@
+---
+import Lina from "../components/Lina.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+  title="Laboratório"
+  description="O laboratório de segurança roda apenas na máquina local."
+>
+  <h1>Laboratório</h1>
+  <p class="lead">
+    O laboratório é uma cópia local, no Docker, para o time atacar e corrigir o próprio sistema. Ele
+    não aponta para a internet.
+  </p>
+  <section class="panel">
+    <h2>O que já nasce protegido</h2>
+    <ul class="section-list">
+      <li>Cabeçalhos de segurança, limite de requisições e corpo pequeno.</li>
+      <li>Validação da entrada e erros sem detalhe interno.</li>
+      <li>Admin desligado enquanto não houver um token fora do repositório.</li>
+    </ul>
+  </section>
+  <section class="panel">
+    <h2>O que fica para depois</h2>
+    <p>
+      As falhas de propósito entram só na branch <code>lab/vulnerable</code>, que não deve ser
+      publicada. Esta linha permanece o baseline seguro.
+    </p>
+  </section>
+  <section class="panel">
+    <h2>Como subir</h2>
+    <p>Na raiz do repositório, com o Docker ligado: <code>docker compose -f lab/docker-compose.yml up --build</code></p>
+  </section>
+  <Lina text="Aqui a gente treina a defesa na nossa própria cópia. Eu não ensino a atacar o sistema de outra pessoa." />
+</BaseLayout>

@@ -1,0 +1,209 @@
+---
+import Lina from "../components/Lina.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+  title="Isto é oficial?"
+  description="Confira se um link, uma mensagem ou uma carteira aparece no registro oficial fictício da Glina."
+>
+  <h1>Isto é oficial?</h1>
+  <p class="lead">
+    Cole um domínio, um link, uma mensagem ou uma carteira. O verificador compara com o registro
+    de exemplo e responde em um destes três estados: reconhecido, não reconhecido ou não foi
+    possível confirmar.
+  </p>
+  <form id="verify-form" class="panel">
+    <div class="field">
+      <label for="kind">Tipo</label>
+      <select id="kind" name="kind">
+        <option value="domain">Domínio ou link</option>
+        <option value="wallet">Carteira</option>
+        <option value="channel">Canal</option>
+        <option value="message">Mensagem</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="value">Valor para conferir</label>
+      <input
+        id="value"
+        name="value"
+        type="text"
+        required
+        maxlength="500"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="glina.example"
+      />
+    </div>
+    <button type="submit">Verificar</button>
+    <p class="note">Exemplo fictício: <span>glina.example</span> ou <span>gl1na.example</span>.</p>
+  </form>
+  <section id="result" class="result" aria-live="polite" aria-busy="false" hidden></section>
+  <Lina
+    text="Eu explico o que o registro conseguiu mostrar. Eu não recomendo investimento e não invento uma regra que não esteja escrita."
+  />
+  <noscript>
+    <p>Para consultar o verificador, ative o JavaScript. A página continua navegável sem ele.</p>
+  </noscript>
+</BaseLayout>
+
+<script>
+  const formNode = document.querySelector("#verify-form");
+  const resultNode = document.querySelector("#result");
+  const linaNode = document.querySelector("#lina-text");
+
+  if (
+    !(formNode instanceof HTMLFormElement) ||
+    !(resultNode instanceof HTMLElement) ||
+    !(linaNode instanceof HTMLElement)
+  ) {
+    throw new Error("formulario ausente");
+  }
+
+  const form: HTMLFormElement = formNode;
+  const result: HTMLElement = resultNode;
+  const lina: HTMLElement = linaNode;
+
+  const configured = import.meta.env.PUBLIC_API_URL;
+  const apiBase =
+    typeof configured === "string" && configured.length > 0
+      ? configured.replace(/\/$/, "")
+      : "http://127.0.0.1:3000";
+
+  const titles = {
+    recognized: "Reconhecido no registro",
+    not_recognized: "Não reconhecido",
+    cannot_confirm: "Não foi possível confirmar",
+  } as const;
+
+  const linaCopy = {
+    recognized:
+      "Este valor aparece na lista desta versão. Confira a validade e compare o endereço caractere por caractere.",
+    not_recognized:
+      "Não encontrei este valor como canal ativo, ou ele só se parece com um canal da lista. Pare e confira cada caractere.",
+    cannot_confirm:
+      "Com o que temos agora, eu não consigo confirmar. Falta de confirmação não torna o canal oficial.",
+  } as const;
+
+  type Status = keyof typeof titles;
+
+  interface Heuristic {
+    id: string;
+    severity: string;
+    explanation: string;
+  }
+
+  interface VerifyBody {
+    status: Status;
+    reasons: string[];
+    heuristics: Heuristic[];
+    registryVersion: number | null;
+    validUntil: string | null;
+  }
+
+  function isStatus(value: unknown): value is Status {
+    return value === "recognized" || value === "not_recognized" || value === "cannot_confirm";
+  }
+
+  function readBody(value: unknown): VerifyBody | null {
+    if (!value || typeof value !== "object") {
+      return null;
+    }
+    const record = value as Record<string, unknown>;
+    if (!isStatus(record.status) || !Array.isArray(record.reasons)) {
+      return null;
+    }
+    const reasons = record.reasons.filter((item): item is string => typeof item === "string");
+    const heuristics = Array.isArray(record.heuristics)
+      ? record.heuristics.flatMap((item) => {
+          if (!item || typeof item !== "object") {
+            return [];
+          }
+          const heuristic = item as Record<string, unknown>;
+          if (typeof heuristic.explanation !== "string") {
+            return [];
+          }
+          return [
+            {
+              id: typeof heuristic.id === "string" ? heuristic.id : "nota",
+              severity: typeof heuristic.severity === "string" ? heuristic.severity : "info",
+              explanation: heuristic.explanation,
+            },
+          ];
+        })
+      : [];
+    return {
+      status: record.status,
+      reasons,
+      heuristics,
+      registryVersion: typeof record.registryVersion === "number" ? record.registryVersion : null,
+      validUntil: typeof record.validUntil === "string" ? record.validUntil : null,
+    };
+  }
+
+  function showMessage(status: Status, paragraphs: string[], details: string[]) {
+    result.hidden = false;
+    result.dataset.status = status;
+    result.setAttribute("aria-busy", "false");
+    result.replaceChildren();
+    const heading = document.createElement("h2");
+    heading.textContent = titles[status];
+    result.append(heading);
+    for (const paragraph of paragraphs) {
+      const element = document.createElement("p");
+      element.textContent = paragraph;
+      result.append(element);
+    }
+    if (details.length > 0) {
+      const list = document.createElement("ul");
+      for (const detail of details) {
+        const item = document.createElement("li");
+        item.textContent = detail;
+        list.append(item);
+      }
+      result.append(list);
+    }
+    lina.textContent = linaCopy[status];
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const data = new FormData(form);
+    const kind = String(data.get("kind") ?? "");
+    const value = String(data.get("value") ?? "").trim();
+    result.hidden = false;
+    result.dataset.status = "pending";
+    result.setAttribute("aria-busy", "true");
+    result.replaceChildren();
+    const pending = document.createElement("p");
+    pending.textContent = "Consultando o registro…";
+    result.append(pending);
+
+    void fetch(`${apiBase}/verify`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind, value }),
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error("http");
+        }
+        const body = readBody(await response.json());
+        if (!body) {
+          throw new Error("shape");
+        }
+        const details = [
+          ...body.heuristics.map((heuristic) => heuristic.explanation),
+          body.registryVersion === null ? "" : `Versão do registro: ${body.registryVersion}.`,
+          body.validUntil ? `Válido até: ${body.validUntil}.` : "",
+        ].filter((line) => line.length > 0);
+        showMessage(body.status, body.reasons, details);
+      })
+      .catch(() => {
+        showMessage("cannot_confirm", [
+          "Não consegui falar com o verificador agora. Isso não confirma nem desmente o valor.",
+        ], []);
+      });
+  });
+</script>
