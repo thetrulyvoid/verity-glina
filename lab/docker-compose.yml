@@ -1,0 +1,16 @@
+name: verity-glina-lab
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: lab/Dockerfile
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      API_HOST: 0.0.0.0
+      API_PORT: "3000"
+      DATABASE_PATH: /tmp/verity.db
+      SITE_ORIGINS: http://127.0.0.1:4321,http://localhost:4321
+      ADMIN_TOKEN: ""
+    restart: "no"
