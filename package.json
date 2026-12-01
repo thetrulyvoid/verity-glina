@@ -1,0 +1,36 @@
+{
+  "name": "verity-glina",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Registro oficial fictício e verificador anti-golpe. Hacklab Glina 2026.",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "contracts",
+    "lab"
+  ],
+  "scripts": {
+    "dev:site": "npm run dev -w @verity/site",
+    "dev:api": "npm run dev -w @verity/api",
+    "test": "npm run build -w @verity/shared && npm run test --workspaces --if-present",
+    "lint": "eslint .",
+    "typecheck": "npm run build -w @verity/shared && npm run typecheck --workspaces --if-present",
+    "build": "npm run build -w @verity/shared && npm run build -w @verity/api && npm run build -w @verity/site",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
+  },
+  "license": "MIT"
+}

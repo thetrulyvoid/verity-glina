@@ -1,0 +1,12 @@
+{
+  "name": "@verity/lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "load": "node load.mjs"
+  },
+  "devDependencies": {
+    "autocannon": "9.0.0"
+  }
+}
