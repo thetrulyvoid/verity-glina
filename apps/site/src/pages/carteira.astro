@@ -5,13 +5,13 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 
 <BaseLayout
   title="Carteira Web3 · Firewall Pré-Assinatura"
-  description="Decodifique transações EVM e assinaturas EIP-712 Permit antes de assinar, com simulação de saldo e permissões e explicação da Lina."
+  description="Decodifique a transação e a assinatura EIP-712 antes de assinar. A tabela de saldo é ilustrativa. A Lina explica o risco."
 >
   <header class="page-hero">
     <p class="eyebrow">Antes de assinar</p>
     <h1>O que essa transação faz?</h1>
     <p class="lead">
-      A carteira mostra códigos. Aqui você vê, em português, o que muda no saldo e nas permissões.
+      A carteira mostra códigos. Aqui a função aparece em português. A tabela de saldo usa valores fictícios.
     </p>
   </header>
 
@@ -141,7 +141,12 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     metaInfo.textContent = `Contrato alvo: ${res.targetRecognized ? "Oficial ✅" : "Não listado ❌"}${
       res.spender ? ` · Spender: ${res.spenderRecognized ? "Oficial ✅" : "Desconhecido ❌"}` : ""
     } · Simulação: ${res.simulationSource}`;
-    metaCard.append(metaTitle, metaInfo);
+    const simNote = document.createElement("p");
+    simNote.textContent =
+      res.simulationSource === "evm_local"
+        ? "Houve eth_call no nó local. A tabela abaixo usa saldos fictícios de partida, não o saldo lido da cadeia."
+        : "Sem nó local, a tabela abaixo é uma leitura ilustrada da função decodificada. Não é o estado da cadeia.";
+    metaCard.append(metaTitle, metaInfo, simNote);
 
     split.append(rawCard, metaCard);
     resultBox.append(split);
@@ -162,7 +167,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 
     const balTitle = document.createElement("h3");
     balTitle.style.marginTop = "1rem";
-    balTitle.textContent = "Simulação de Saldo (Antes → Depois)";
+    balTitle.textContent = "Tabela ilustrada de saldo";
     resultBox.append(balTitle);
 
     const balTable = document.createElement("table");
@@ -190,7 +195,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     if (res.permissionsBeforeAfter.length > 0) {
       const permTitle = document.createElement("h3");
       permTitle.style.marginTop = "1rem";
-      permTitle.textContent = "Permissões Concedidas (Allowance)";
+      permTitle.textContent = "Permissão ilustrada";
       resultBox.append(permTitle);
 
       const pList = document.createElement("ul");
@@ -205,7 +210,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     if (res.postSignAttackSimulation && res.postSignAttackSimulation.length > 0) {
       const simTitle = document.createElement("h3");
       simTitle.style.marginTop = "1rem";
-      simTitle.textContent = "Simulação Pós-Assinatura (Se Você Confirmar)";
+      simTitle.textContent = "Leitura da função, se você confirmar";
       resultBox.append(simTitle);
       const sList = document.createElement("ul");
       for (const step of res.postSignAttackSimulation) {

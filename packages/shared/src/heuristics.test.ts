@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   extractTargetsFromMessage,
   foldConfusables,
@@ -7,6 +10,7 @@ import {
   verifyAgainstRegistry,
 } from "./heuristics.js";
 import type { SignedRegistry } from "./registry.js";
+import { benchmarkCaseSchema } from "./response.js";
 
 const registry: SignedRegistry = {
   version: 1,
@@ -89,5 +93,22 @@ describe("anti-phishing heuristics", () => {
     expect(bench.falsePositives).toBe(0);
     expect(bench.truePositives).toBe(1);
     expect(bench.passesGate).toBe(true);
+  });
+
+  it("shows remaining limits on a separate adversarial set", () => {
+    const raw = JSON.parse(
+      readFileSync(resolve(import.meta.dirname, "../../../docs/mensagens-adversariais.json"), "utf8"),
+    );
+    const cases = z.array(benchmarkCaseSchema).parse(raw);
+    const bench = runAntiPhishingBenchmark(cases, registry, new Date("2026-06-01T00:00:00.000Z"), {
+      signatureValid: true,
+    });
+    const byId = new Map(bench.cases.map((item) => [item.id, item]));
+    expect(byId.get("a01")?.correct).toBe(false);
+    expect(byId.get("a02")?.correct).toBe(false);
+    expect(byId.get("a03")?.correct).toBe(false);
+    expect(byId.get("a04")?.correct).toBe(true);
+    expect(bench.falsePositives).toBe(2);
+    expect(bench.falseNegatives).toBe(1);
   });
 });

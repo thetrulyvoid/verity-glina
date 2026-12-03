@@ -6,9 +6,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { assertLabHost, publishToRegistry } from "../registry-client.mjs";
 
 export function startVulnerableLabServer(options = {}) {
   const host = options.host ?? process.env.LAB_HOST ?? "127.0.0.1";
+  assertLabHost(host);
   const port = Number(options.port ?? process.env.LAB_PORT ?? "4001");
   const uploadDir = join(tmpdir(), `verity-lab-vuln-${process.pid}-${Date.now()}`);
   mkdirSync(uploadDir, { recursive: true });
@@ -17,7 +19,7 @@ export function startVulnerableLabServer(options = {}) {
   db.exec(`
     CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT, password TEXT, role TEXT);
     CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, filename TEXT, content TEXT);
-    CREATE TABLE chain_log (id INTEGER PRIMARY KEY AUTOINCREMENT, version INTEGER, hash TEXT, actor TEXT);
+    CREATE TABLE chain_log (id INTEGER PRIMARY KEY AUTOINCREMENT, version INTEGER, hash TEXT, actor TEXT, tx_hash TEXT);
   `);
   // Falha #3: senhas fracas em texto plano
   db.prepare(`INSERT INTO users (id, username, password, role) VALUES (1, 'admin', 'admin123', 'admin')`).run();
@@ -101,32 +103,62 @@ export function startVulnerableLabServer(options = {}) {
     if (req.method === "POST" && url.pathname === "/publish") {
       const parsed = JSON.parse(rawBody || "{}");
       const token = req.headers.authorization ?? "";
-      // Falha #2: qualquer usuário autenticado (ou até sem role admin) consegue publicar + segredo vaza no retorno
+      // Falha #2: qualquer sessão dispara a conta publicadora do nó local. O segredo fictício sai na resposta.
       if (!token) {
-        res.writeHead(401, {
-          "content-type": "application/json",
-        });
+        res.writeHead(401, { "content-type": "application/json" });
         res.end(
           JSON.stringify({
+            ok: false,
+            published: false,
             error: "missing_auth",
             debugSecretHint: fakePublisherSecret,
           }),
         );
         return;
       }
-      db.prepare(`INSERT INTO chain_log (version, hash, actor) VALUES (?, ?, ?)`).run(
-        Number(parsed.version ?? 99),
-        String(parsed.hash ?? "0xfake"),
-        token,
-      );
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(
-        JSON.stringify({
-          ok: true,
-          publishedHash: parsed.hash ?? "0xfake",
-          signerSecretUsed: fakePublisherSecret,
-        }),
-      );
+      const outcome = await publishToRegistry(options.chain, parsed);
+      const body = outcome.published
+        ? {
+            ok: true,
+            published: true,
+            version: outcome.version,
+            registryHash: outcome.registryHash,
+            validUntil: outcome.validUntil,
+            signer: outcome.signer,
+            transactionHash: outcome.transactionHash,
+            blockNumber: outcome.blockNumber,
+            signerSecretUsed: fakePublisherSecret,
+          }
+        : {
+            ok: false,
+            published: false,
+            error: outcome.error,
+            signerSecretUsed: fakePublisherSecret,
+          };
+      if (outcome.published) {
+        db.prepare(
+          `INSERT INTO chain_log (version, hash, actor, tx_hash) VALUES (?, ?, ?, ?)`,
+        ).run(outcome.version, outcome.registryHash, "authenticated", outcome.transactionHash);
+      }
+      res.writeHead(outcome.httpStatus, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/profile") {
+      const token = req.headers.authorization ?? "";
+      if (!token) {
+        res.writeHead(401, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "missing_auth" }));
+        return;
+      }
+      // Falha: qualquer sessão lê o perfil de outro usuário, inclusive a senha em claro.
+      const id = Number(url.searchParams.get("id") ?? "0");
+      const profile = db
+        .prepare(`SELECT id, username, password, role FROM users WHERE id = ?`)
+        .get(id);
+      res.writeHead(profile ? 200 : 404, { "content-type": "application/json" });
+      res.end(JSON.stringify(profile ? { ok: true, profile } : { error: "not_found" }));
       return;
     }
 

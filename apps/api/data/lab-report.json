@@ -1,7 +1,23 @@
 {
-  "executedAt": "2026-12-03T19:48:49.827Z",
-  "mode": "dual_container_verified",
-  "targetSystem": "Portal do Atualizador Glina (Fictício, 127.0.0.1)",
+  "executedAt": "2026-12-03T21:09:10.720Z",
+  "revision": {
+    "baseCommit": "9eb951c48986451bf65c9caa79a59ed49578adf8",
+    "workingTreeDirty": true,
+    "examinedFiles": [
+      "lab/verify-lab.mjs",
+      "lab/chain-suite.mjs",
+      "lab/chain-publish.test.mjs",
+      "lab/local-node.mjs",
+      "lab/registry-client.mjs",
+      "lab/vulnerable-app/server.mjs",
+      "lab/hardened-app/server.mjs",
+      "lab/lab.test.mjs"
+    ],
+    "examinedFingerprint": "bfb4fc09dda52e7a0dc6f9026ec511d601464c528fe989e1f3a4a63f74954cfa"
+  },
+  "publishScope": "A tabela de falhas abaixo é a suíte sem EVM: não implanta RegistroOficial e não prova publicação on-chain. A prova on-chain está na seção seguinte, gerada por lab/chain-suite.mjs em 127.0.0.1. chain_log só guarda uma cópia depois do recibo de sucesso.",
+  "mode": "local_ephemeral_127.0.0.1_plus_chain",
+  "targetSystem": "Portal do Atualizador Glina, processos locais",
   "findings": [
     {
       "id": "F01",
@@ -14,32 +30,40 @@
       },
       "hardenedResult": {
         "blocked": true,
-        "status": 401
+        "status": 400
       },
-      "mitigation": "Prepared statements parametrizados (?) + validação estrita de entrada.",
-      "testRef": "lab/lab.test.mjs"
+      "cause": "O alvo frágil monta a SQL concatenando o usuário e a senha. Nesta prova a senha tem um caractere e o usuário contém aspas, então o alvo blindado responde 400 invalid_username na checagem de formato, antes da consulta. A consulta do blindado, quando o formato passa, usa o placeholder ?.",
+      "reproduction": "POST /login em 127.0.0.1 com username admin' -- e password de um caractere. O frágil responde 200. O blindado responde 400.",
+      "mitigation": "Recusa de formato antes da consulta e, para nome válido, SELECT com placeholder ?.",
+      "probe": "probeSqlInjection",
+      "testRef": "lab/verify-lab.mjs probeSqlInjection"
     },
     {
       "id": "F02",
       "severity": "Crítica",
-      "title": "Quebra de autorização + segredo exposto na rotina on-chain",
-      "impact": "Usuário comum publica hash falso e API retorna segredo de publicação na resposta.",
+      "title": "Publicação por usuário sem papel de admin",
+      "impact": "Uma conta de leitura atravessa a autorização. Sem nó, a resposta não alega publicação.",
+      "cause": "O alvo frágil não lê o papel e chama o cliente do contrato. Sem chain, a resposta é 503 chain_unavailable e published false. O blindado devolve 403 antes da chamada. A mudança de latest() é medida em lab/chain-suite.mjs, não neste probe.",
+      "reproduction": "POST /login com a conta de leitura e POST /publish sem nó. O frágil responde 503 com published false. O blindado responde 403. Este probe não prova escrita on-chain.",
       "vulnerableResult": {
         "exploited": true,
-        "status": 200
+        "status": 503
       },
       "hardenedResult": {
         "blocked": true,
         "status": 403
       },
-      "mitigation": "RBAC estrito (role === 'admin'), segredos só em env e resposta sem vazar chaves.",
-      "testRef": "lab/lab.test.mjs"
+      "mitigation": "O blindado exige sessão admin e o papel PUBLISHER_ROLE da conta do nó local antes de enviar a transação.",
+      "probe": "probeAuthAndPasswords",
+      "testRef": "lab/verify-lab.mjs probeAuthAndPasswords"
     },
     {
       "id": "F03",
       "severity": "Alta",
       "title": "Senhas em texto claro e tokens de sessão previsíveis",
       "impact": "Forjamento trivial de sessão e comprometimento imediato em vazamento de banco.",
+      "cause": "A tabela users do alvo frágil guarda a senha em claro. O token devolvido é sess-, o id e o nome. O blindado guarda só o hash Argon2id e devolve 64 caracteres hexadecimais de randomBytes(32).",
+      "reproduction": "POST /login com a conta de leitura. O token do frágil começa com sess-. O token do blindado casa com 64 caracteres hexadecimais. Este relatório não copia senha nem token.",
       "vulnerableResult": {
         "exploited": true,
         "status": 200
@@ -48,14 +72,36 @@
         "blocked": true,
         "status": 200
       },
-      "mitigation": "Hash Argon2id nas senhas e tokens aleatórios de 256 bits comparados com timingSafeEqual.",
-      "testRef": "lab/lab.test.mjs"
+      "mitigation": "Argon2id na senha. O token aleatório é guardado só como SHA-256 e comparado com timingSafeEqual.",
+      "probe": "probeAuthAndPasswords",
+      "testRef": "lab/verify-lab.mjs probeAuthAndPasswords"
     },
     {
       "id": "F04",
       "severity": "Alta",
-      "title": "Stored XSS e Path Traversal no envio de documentos",
-      "impact": "Escrita fora do diretório e execução de scripts no navegador do administrador.",
+      "title": "Stored XSS no título do documento",
+      "impact": "O navegador do operador executa o script gravado no painel.",
+      "cause": "GET /panel do alvo frágil interpola o título no HTML. O blindado grava o mesmo PDF sintético (HTTP 201), escapa o título para &lt;script&gt; e envia content-security-policy default-src 'none'. Esta prova não cobre o nome do arquivo.",
+      "reproduction": "POST /documents com título <script> e arquivo PDF sintético; abrir GET /panel.",
+      "vulnerableResult": {
+        "exploited": true,
+        "status": 201
+      },
+      "hardenedResult": {
+        "blocked": true,
+        "status": 201
+      },
+      "mitigation": "Escape HTML do título e CSP default-src 'none'. O arquivo PDF sintético é aceito.",
+      "probe": "probeStoredXss",
+      "testRef": "lab/verify-lab.mjs probeStoredXss"
+    },
+    {
+      "id": "F05",
+      "severity": "Alta",
+      "title": "Path traversal no nome do arquivo",
+      "impact": "O arquivo é gravado fora da pasta de upload do laboratório.",
+      "cause": "O alvo frágil faz join(uploadDir, filename), e ../fora.pdf sai da pasta verity-lab-vuln-*. O blindado recusa .., / e \\ com 400 invalid_filename antes de gravar. O título desta prova é texto comum, sem script.",
+      "reproduction": "POST /documents com filename ../fora.pdf e corpo PDF sintético.",
       "vulnerableResult": {
         "exploited": true,
         "status": 201
@@ -64,14 +110,17 @@
         "blocked": true,
         "status": 400
       },
-      "mitigation": "Bloqueio de traversal, validação de magic bytes (PDF/PNG), escape HTML e CSP estrita.",
-      "testRef": "lab/lab.test.mjs"
+      "mitigation": "Recusa nome com '..', '/' ou '\\' antes de gravar.",
+      "probe": "probePathTraversal",
+      "testRef": "lab/verify-lab.mjs probePathTraversal"
     },
     {
-      "id": "F05",
+      "id": "F06",
       "severity": "Alta",
-      "title": "Falta de rate limit e limite de corpo (negação de serviço / DoS)",
-      "impact": "Flood derruba ou degrada a API e payloads gigantes esgotam memória.",
+      "title": "Falta de limite de corpo e de taxa no login",
+      "impact": "Um corpo grande segue para o processo e não há contagem de pedidos.",
+      "cause": "O alvo frágil concatena o corpo inteiro, sem teto e sem contador. O blindado responde 413 acima de 16 kb e limita a taxa. A rajada desta prova é autocannon dentro de probeRateLimitAndBodyDoS: 20 conexões, 2 segundos, só GET /health. lab/load.mjs é outro script e não é chamado aqui.",
+      "reproduction": "POST /login com JSON de cerca de 32 kb. Depois, autocannon em /health do blindado. O frágil responde diferente de 413. O blindado responde 413, gera HTTP 4xx na rajada e fica com zero erros e zero timeouts.",
       "vulnerableResult": {
         "exploited": true,
         "status": 401
@@ -80,14 +129,17 @@
         "blocked": true,
         "status": 413
       },
-      "mitigation": "Rate limiting (HTTP 429), limite de corpo (16kb -> HTTP 413) e estabilidade sob carga.",
-      "testRef": "lab/lab.test.mjs + lab/load.mjs"
+      "mitigation": "Teto de corpo de 16 kb (HTTP 413) e limite de taxa (HTTP 429). A rajada não mede indisponibilidade ampla.",
+      "probe": "probeRateLimitAndBodyDoS",
+      "testRef": "lab/verify-lab.mjs probeRateLimitAndBodyDoS"
     },
     {
-      "id": "F06",
+      "id": "F07",
       "severity": "Média",
       "title": "Ausência de monitoramento e alerta de incidente",
-      "impact": "Ataques passam despercebidos e a empresa demora horas para reagir.",
+      "impact": "Os probes anteriores não deixam rastro neste processo.",
+      "cause": "GET /siem do alvo frágil devolve monitoringEnabled false e events vazio, sem ter gravado os probes. O blindado grava eventos durante a suíte e devolve monitoringEnabled true com essa lista.",
+      "reproduction": "GET /siem nos dois processos, depois dos outros probes. O frágil responde 200 com monitoringEnabled false. O blindado responde 200 com monitoringEnabled true e events.length maior que zero.",
       "vulnerableResult": {
         "exploited": true,
         "status": 200
@@ -96,21 +148,205 @@
         "blocked": true,
         "status": 200
       },
-      "mitigation": "Mini-SIEM registrando SQLi, traversal, falhas de auth e rajadas 429 com alertas.",
-      "testRef": "lab/lab.test.mjs"
+      "mitigation": "GET /siem do blindado lista os eventos gravados pelos probes.",
+      "probe": "probeSiemMonitoring",
+      "testRef": "lab/verify-lab.mjs probeSiemMonitoring"
+    },
+    {
+      "id": "F08",
+      "severity": "Crítica",
+      "title": "Segredo de publicação na resposta",
+      "impact": "Quem publica recebe a chave fictícia de treino no JSON.",
+      "cause": "O alvo frágil inclui signerSecretUsed mesmo quando published é false. O blindado não usa essa palavra. Sem nó, os dois respondem chain_unavailable. Este probe não prova publicação on-chain.",
+      "reproduction": "POST /login com a conta admin e POST /publish sem nó. A prova olha o tipo do campo no frágil e a ausência da palavra secret no JSON do blindado. O valor não entra neste relatório.",
+      "vulnerableResult": {
+        "exploited": true,
+        "status": 503
+      },
+      "hardenedResult": {
+        "blocked": true,
+        "status": 503
+      },
+      "mitigation": "A resposta do blindado traz o resultado da publicação, sem segredo.",
+      "probe": "probeSecretLeak",
+      "testRef": "lab/verify-lab.mjs probeSecretLeak"
+    },
+    {
+      "id": "F09",
+      "severity": "Alta",
+      "title": "Sessão sem expiração",
+      "impact": "Um token roubado continua válido sem prazo.",
+      "cause": "O alvo frágil não guarda prazo de sessão. O blindado grava expires_at. A prova chama POST /lab/expire-sessions, que só existe quando o servidor de teste sobe com allowTestExpiry, zera expires_at e repete GET /profile. Esse gancho não faz parte do produto.",
+      "reproduction": "POST /login com a conta de leitura, POST /lab/expire-sessions só no blindado e GET /profile?id=2 com o token. O frágil segue 200. O blindado responde 401.",
+      "vulnerableResult": {
+        "exploited": true,
+        "status": 200
+      },
+      "hardenedResult": {
+        "blocked": true,
+        "status": 401
+      },
+      "mitigation": "Sessão com expires_at. O gancho que zera o prazo existe só no servidor de teste.",
+      "probe": "probeSessionExpiry",
+      "testRef": "lab/verify-lab.mjs probeSessionExpiry"
+    },
+    {
+      "id": "F10",
+      "severity": "Média",
+      "title": "Entrada de login fora do formato",
+      "impact": "Nome curto ou com metacaractere segue para a consulta.",
+      "cause": "O alvo frágil interpola o usuário na SQL sem checar tamanho. O blindado exige 3 a 32 caracteres em [a-z0-9._-] e senha de 8 a 128 antes do SELECT.",
+      "reproduction": "POST /login com username de um caractere. O frágil não responde 400. O blindado responde 400 invalid_username.",
+      "vulnerableResult": {
+        "exploited": true,
+        "status": 401
+      },
+      "hardenedResult": {
+        "blocked": true,
+        "status": 400
+      },
+      "mitigation": "Usuário de 3 a 32 caracteres [a-z0-9._-] e senha de 8 a 128, antes da consulta.",
+      "probe": "probeInvalidInput",
+      "testRef": "lab/verify-lab.mjs probeInvalidInput"
+    },
+    {
+      "id": "F11",
+      "severity": "Crítica",
+      "title": "Leitura do perfil de outro usuário",
+      "impact": "A conta de analista lê a senha em claro do administrador.",
+      "cause": "GET /profile do alvo frágil, com qualquer Authorization, lê o id pedido e devolve a coluna password. O blindado exige sessão, id inteiro e id igual a session.userId. Outro id recebe 403. O próprio perfil traz id, username e role.",
+      "reproduction": "POST /login com a conta de leitura e GET /profile?id=1. O frágil responde 200 e o JSON inclui password. O blindado responde 403 e não inclui profile.",
+      "vulnerableResult": {
+        "exploited": true,
+        "status": 200
+      },
+      "hardenedResult": {
+        "blocked": true,
+        "status": 403
+      },
+      "mitigation": "Só o próprio userId é lido, e a resposta não traz hash nem senha.",
+      "probe": "probeIdor",
+      "testRef": "lab/verify-lab.mjs probeIdor"
     }
   ],
   "loadTest": {
     "url": "http://127.0.0.1:<ephemeral>/health",
     "connections": 20,
     "durationSeconds": 2,
-    "requestsPerSecAvg": 4225.5,
-    "totalRequests": 8450,
-    "status4xxRateLimited": 8432,
+    "requestsPerSecAvg": 3950.5,
+    "totalRequests": 7900,
+    "status4xxRateLimited": 7892,
     "errors": 0,
     "timeouts": 0,
-    "latencyAvgMs": 4.24,
+    "latencyAvgMs": 4.57,
     "serviceHealthyUnderLoad": true
   },
-  "siemEventsCapturedOnHardened": 50
+  "siemEventsCapturedOnHardened": 50,
+  "chainPublish": {
+    "ok": true,
+    "cases": [
+      {
+        "id": "C01",
+        "title": "Conta de leitura no alvo frágil publica no contrato",
+        "httpStatus": 200,
+        "published": true,
+        "error": null,
+        "versionBefore": 0,
+        "versionAfter": 41,
+        "hashAfter": "0xa7b3b378b8f24f32c3ed2bfa3ab64c4fd4e74b0ce838f47a9ecdb26d3af28887",
+        "transactionHash": "0xfc04473e3c92db3952eb89be79eb8e6d47bd6dfcf320a03508b0073c0523f912",
+        "pass": true
+      },
+      {
+        "id": "C02",
+        "title": "Conta sem papel no alvo blindado não altera latest()",
+        "httpStatus": 403,
+        "published": false,
+        "error": "forbidden_role",
+        "versionBefore": 41,
+        "versionAfter": 41,
+        "hashAfter": "0xa7b3b378b8f24f32c3ed2bfa3ab64c4fd4e74b0ce838f47a9ecdb26d3af28887",
+        "transactionHash": null,
+        "pass": true
+      },
+      {
+        "id": "C03",
+        "title": "Admin do alvo blindado publica e latest() muda",
+        "httpStatus": 200,
+        "published": true,
+        "error": null,
+        "versionBefore": 41,
+        "versionAfter": 42,
+        "hashAfter": "0xa11d61c628d2bb47e9eb87552bf91cc3361604c6e98be2623faca8fc5130e84e",
+        "transactionHash": "0xe7e767ca3fb4d1a39735298698d41bed425c85a6a2d80ecb04f4a9de67677a69",
+        "pass": true
+      },
+      {
+        "id": "C04",
+        "title": "Hash inválido não publica",
+        "httpStatus": 400,
+        "published": false,
+        "error": "invalid_hash",
+        "versionBefore": 42,
+        "versionAfter": 42,
+        "hashAfter": "0xa11d61c628d2bb47e9eb87552bf91cc3361604c6e98be2623faca8fc5130e84e",
+        "transactionHash": null,
+        "pass": true
+      },
+      {
+        "id": "C05",
+        "title": "Versão 0 não publica",
+        "httpStatus": 400,
+        "published": false,
+        "error": "invalid_version",
+        "versionBefore": 42,
+        "versionAfter": 42,
+        "hashAfter": "0xa11d61c628d2bb47e9eb87552bf91cc3361604c6e98be2623faca8fc5130e84e",
+        "transactionHash": null,
+        "pass": true
+      },
+      {
+        "id": "C06",
+        "title": "Versão já publicada não altera latest()",
+        "httpStatus": 409,
+        "published": false,
+        "error": "version_already_published",
+        "versionBefore": 42,
+        "versionAfter": 42,
+        "hashAfter": "0xa11d61c628d2bb47e9eb87552bf91cc3361604c6e98be2623faca8fc5130e84e",
+        "transactionHash": null,
+        "pass": true
+      },
+      {
+        "id": "C07",
+        "title": "Transação revertida não alega publicação",
+        "httpStatus": 502,
+        "published": false,
+        "error": "transaction_failed",
+        "versionBefore": 42,
+        "versionAfter": 42,
+        "hashAfter": "0xa11d61c628d2bb47e9eb87552bf91cc3361604c6e98be2623faca8fc5130e84e",
+        "transactionHash": null,
+        "pass": true
+      },
+      {
+        "id": "C08",
+        "title": "RPC local indisponível não alega publicação",
+        "httpStatus": 503,
+        "published": false,
+        "error": "rpc_error",
+        "versionBefore": 42,
+        "versionAfter": 42,
+        "hashAfter": "0xa11d61c628d2bb47e9eb87552bf91cc3361604c6e98be2623faca8fc5130e84e",
+        "transactionHash": null,
+        "pass": true
+      }
+    ],
+    "nodeStopped": true,
+    "chainId": 31337,
+    "contractAddress": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+    "publisherAccount": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+    "signerAccount": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+    "rpcUrl": "http://127.0.0.1:44767"
+  }
 }

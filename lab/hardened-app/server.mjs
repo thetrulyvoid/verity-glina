@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { assertLabHost, publishToRegistry } from "../registry-client.mjs";
 
 const MAX_BODY_BYTES = 16 * 1024;
 const RATE_WINDOW_MS = 10_000;
@@ -32,8 +33,11 @@ function isAllowedBinaryContent(filename, content) {
 
 export async function startHardenedLabServer(options = {}) {
   const host = options.host ?? process.env.LAB_HOST ?? "127.0.0.1";
+  assertLabHost(host);
   const port = Number(options.port ?? process.env.LAB_PORT ?? "4002");
   const rateLimitMax = Number(options.rateLimitMax ?? RATE_LIMIT_MAX);
+  const sessionTtlMs = Number(options.sessionTtlMs ?? 15 * 60_000);
+  const allowTestExpiry = options.allowTestExpiry === true;
   const uploadDir = join(tmpdir(), `verity-lab-hardened-${process.pid}-${Date.now()}`);
   mkdirSync(uploadDir, { recursive: true });
 
@@ -42,7 +46,7 @@ export async function startHardenedLabServer(options = {}) {
     CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT UNIQUE, password_hash TEXT, role TEXT);
     CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER, role TEXT, expires_at INTEGER);
     CREATE TABLE documents (id TEXT PRIMARY KEY, title TEXT, stored_name TEXT);
-    CREATE TABLE chain_log (id INTEGER PRIMARY KEY AUTOINCREMENT, version INTEGER, hash TEXT, actor_id INTEGER);
+    CREATE TABLE chain_log (id INTEGER PRIMARY KEY AUTOINCREMENT, version INTEGER, hash TEXT, actor_id INTEGER, tx_hash TEXT);
     CREATE TABLE siem_events (id TEXT PRIMARY KEY, type TEXT, severity TEXT, detail TEXT, created_at TEXT);
   `);
 
@@ -149,6 +153,12 @@ export async function startHardenedLabServer(options = {}) {
       const username = typeof parsed.username === "string" ? parsed.username.trim() : "";
       const password = typeof parsed.password === "string" ? parsed.password : "";
 
+      if (!/^[a-z0-9._-]{3,32}$/i.test(username) || password.length < 8 || password.length > 128) {
+        recordSiem("invalid_input", "warning", "Login recusado por formato inválido.");
+        sendJson(res, 400, { error: "invalid_username" });
+        return;
+      }
+
       if (/('|--|;|\/\*|\bor\b\s+1=1)/i.test(username)) {
         recordSiem("sqli_blocked", "high", "Tentativa de SQL Injection bloqueada no login.");
       }
@@ -171,7 +181,7 @@ export async function startHardenedLabServer(options = {}) {
         tokenHash,
         user.id,
         user.role,
-        Date.now() + 15 * 60_000,
+        Date.now() + sessionTtlMs,
       );
 
       sendJson(res, 200, { ok: true, role: user.role, token: rawToken });
@@ -235,37 +245,74 @@ export async function startHardenedLabServer(options = {}) {
       return;
     }
 
+    if (req.method === "GET" && url.pathname === "/profile") {
+      const session = authenticate(req);
+      if (!session) {
+        sendJson(res, 401, { error: "unauthorized" });
+        return;
+      }
+      const id = Number(url.searchParams.get("id") ?? "");
+      if (!Number.isInteger(id) || id < 1) {
+        sendJson(res, 400, { error: "invalid_id" });
+        return;
+      }
+      if (id !== session.userId) {
+        recordSiem("idor_blocked", "high", "Leitura de perfil de outro usuário bloqueada.");
+        sendJson(res, 403, { error: "forbidden_profile" });
+        return;
+      }
+      const profile = db
+        .prepare(`SELECT id, username, role FROM users WHERE id = ?`)
+        .get(id);
+      sendJson(res, 200, { ok: true, profile });
+      return;
+    }
+
+    if (allowTestExpiry && req.method === "POST" && url.pathname === "/lab/expire-sessions") {
+      db.prepare(`UPDATE sessions SET expires_at = 0`).run();
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
     if (req.method === "POST" && url.pathname === "/publish") {
       const session = authenticate(req);
       if (!session) {
         recordSiem("unauthorized_publish", "high", "Tentativa de publicação sem sessão válida.");
-        sendJson(res, 401, { error: "unauthorized" });
+        sendJson(res, 401, { ok: false, published: false, error: "unauthorized" });
         return;
       }
-      // Correção #2: RBAC estrito (apenas role 'admin') e zero vazamento de segredo
       if (session.role !== "admin") {
-        recordSiem("forbidden_publish", "high", "Usuário sem papel admin barrado ao tentar publicar.");
-        sendJson(res, 403, { error: "forbidden_role" });
+        recordSiem("forbidden_publish", "high", "Usuário sem papel admin barrado antes do contrato.");
+        sendJson(res, 403, { ok: false, published: false, error: "forbidden_role" });
         return;
       }
       let parsed;
       try {
         parsed = JSON.parse(rawBody || "{}");
       } catch {
-        sendJson(res, 400, { error: "invalid_json" });
+        sendJson(res, 400, { ok: false, published: false, error: "invalid_json" });
         return;
       }
-      const hash = String(parsed.hash ?? "");
-      if (!/^0x[a-fA-F0-9]{64}$/.test(hash)) {
-        sendJson(res, 400, { error: "invalid_hash" });
+      const outcome = await publishToRegistry(options.chain, parsed, { enforcePublisherRole: true });
+      if (outcome.published) {
+        db.prepare(
+          `INSERT INTO chain_log (version, hash, actor_id, tx_hash) VALUES (?, ?, ?, ?)`,
+        ).run(outcome.version, outcome.registryHash, session.userId, outcome.transactionHash);
+        recordSiem("registry_published", "info", "Publicação confirmada pelo recibo local.");
+        sendJson(res, 200, {
+          ok: true,
+          published: true,
+          version: outcome.version,
+          registryHash: outcome.registryHash,
+          validUntil: outcome.validUntil,
+          signer: outcome.signer,
+          transactionHash: outcome.transactionHash,
+          blockNumber: outcome.blockNumber,
+        });
         return;
       }
-      db.prepare(`INSERT INTO chain_log (version, hash, actor_id) VALUES (?, ?, ?)`).run(
-        Number(parsed.version ?? 1),
-        hash,
-        session.userId,
-      );
-      sendJson(res, 200, { ok: true, publishedHash: hash });
+      recordSiem("publish_rejected", "warning", "Publicação local recusada sem recibo de sucesso.");
+      sendJson(res, outcome.httpStatus, { ok: false, published: false, error: outcome.error });
       return;
     }
 

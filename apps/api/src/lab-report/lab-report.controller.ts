@@ -21,7 +21,7 @@ export class LabReportController {
     return {
       executedAt: null,
       mode: "baseline_pending",
-      note: "Execute `npm run lab:verify -w @verity/lab` para gerar as evidências ao vivo dos dois containers.",
+      note: "Execute `npm run lab:verify -w @verity/lab` para gerar o relatório dos dois processos locais.",
       findings: [],
       loadTest: null,
     };

@@ -51,8 +51,8 @@ Na Fase 1 (scaffolding inicial), a API nasceu como um único arquivo Express (`a
 - **Por quê:** Elimina risco de vazamento de documentos financeiros sensíveis do investidor e reduz superfície de ataque de upload no servidor principal.
 
 ### 4.2 Isolamento Absoluto do Laboratório (`lab/vulnerable-app` vs `lab/hardened-app`)
-- **Decisão:** `apps/api` permanece 100% blindada em todos os momentos. O sistema fictício propositalmente vulnerável (*Portal do Atualizador Glina*) fica confinado em `lab/vulnerable-app` (`127.0.0.1:4001`), espelhado por `lab/hardened-app` (`127.0.0.1:4002`).
-- **Por quê:** Permite demonstrar exploração real de 6 falhas (SQLi, quebra de autorização + segredo exposto, senhas em claro, Stored XSS + Path Traversal, ausência de rate limit/DDoS, falta de SIEM) e comprovar 100% de bloqueio na cópia blindada sem contaminar o código de produção.
+- **Decisão:** `apps/api` permanece sem o código frágil. O sistema fictício fica em `lab/vulnerable-app` e `lab/hardened-app`. A suíte sem EVM usa portas efêmeras em `127.0.0.1`. `:4001` e `:4002` existem só no Docker opcional. `POST /publish` envia `publish(version, registryHash, validUntil, signer)` ao `RegistroOficial` do nó local e só então grava uma cópia em `chain_log`.
+- **Por quê:** A suíte sem EVM reproduz falhas locais e não prova escrita on-chain. XSS e path traversal são provas separadas. A rajada do `autocannon` mostra um limite de taxa curto. A prova de publicação é `lab/chain-suite.mjs`: sobe o Hardhat em `127.0.0.1`, implanta o contrato, mede `latest()` e encerra o nó. A API e o `npm run publish:local` continuam sendo o caminho do registro da demo, em outra porta de nó quando a demo está no ar.
 
 ### 4.3 Banco Local (`better-sqlite3` com WAL + `Argon2id` + `timingSafeEqual`)
 - **Decisão:** SQLite embarcado com `journal_mode = WAL` e `foreign_keys = ON`, senhas com `Argon2id`, comparação de tokens com `timingSafeEqual` sobre hash SHA-256 e logger que redige chaves sensíveis (`password`, `token`, `document`, `privateKey`, `seed`).
@@ -63,7 +63,7 @@ Na Fase 1 (scaffolding inicial), a API nasceu como um único arquivo Express (`a
 ## 5. Web3 Híbrida (`viem` + Hardhat Local + Sepolia)
 
 - **Decisão:** `viem` como única biblioteca Web3 (no browser, na API e nos testes Hardhat), com contrato [`RegistroOficial.sol`](../contracts/contracts/RegistroOficial.sol) (`AccessControl`, `PUBLISHER_ROLE`, `publish`, `revoke`) e mocks (`MockGlinaUSD` com `ERC20Permit`, `MockGlinaVault`, `MockDrainer`).
-- **Por quê:** `npm run demo:live` sobe um nó EVM local determinístico (`127.0.0.1:8545`) sem risco de falha de RPC/faucet durante a apresentação, enquanto `deploy:sepolia` permanece pronto via `.env`.
+- **Por quê:** `npm run demo:live` sobe um nó local (`127.0.0.1:8545`). O script `deploy:sepolia` existe e não foi executado numa rede pública. A carteira da API decodifica a chamada. Com RPC, `eth_call` indica se a chamada foi aceita. `buildWalletStateDiff` usa 10 ETH e 10000 gUSD fixos. A leitura do estado real antes e depois continua pendente.
 
 ---
 

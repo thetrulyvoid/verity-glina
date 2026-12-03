@@ -1,29 +1,44 @@
-# Playbook Operacional: Primeiros 30 Minutos de Resposta a um Golpe
+# Primeiros 30 minutos
 
-Procedimento fictício de resposta a incidentes da Glina, integrado ao **Mini-SIEM** e ao **War Room** (`/incidente`).
+Simulação fictícia. Nenhum passo envia mensagem real. O canal de aviso da simulação é o quadro interno `#plantao-glina.example`. Ele não existe fora deste texto.
 
-## Bloco 1: 0–5 min — Triagem, Contenção e Kill-Switch
+Responsáveis:
 
-1. **Detecção**: alerta do Mini-SIEM (`GET /siem/alerts`) por cluster de domínios lookalike, falha repetida de autenticação, payload anômalo ou denúncia de investidor.
-2. **Confirmar IOCs**: listar domínios falsos, carteiras de destino, contratos drainer ou hashes de PDFs/áudios adulterados.
-3. **Acionar Kill-Switch (`POST /admin/registry/revoke`)**:
-   - Se houver suspeita de comprometimento de chave, canal ou versão publicada, revogar imediatamente a versão no contrato [`RegistroOficial.sol`](../contracts/contracts/RegistroOficial.sol) via `revoke(version, reason)`.
-   - Bloquear sessões administrativas ativas.
+- Plantão: confirma o alerta e guarda a evidência.
+- Operador do registro: papel `PUBLISHER_ROLE`, revoga a versão e publica o comunicado.
+- Atendimento: orienta quem ligar, sem disparar mensagem.
 
-## Bloco 2: 5–15 min — Comunicação Verificável e Proteção ao Investidor
+## 0–5 min — Triagem e contenção
 
-1. **Emitir Comunicado Oficial Assinado (EIP-712)** via `POST /admin/communiques` informando o canal/domínio falso identificado e reforçando que a Glina nunca solicita senha, seed phrase ou transferência emergencial.
-2. **Atualizar a lista pública** com os domínios/carteiras legítimos e manter entradas comprometidas como `revoked`.
-3. **Orientar atendimento**: ativar validação obrigatória via **Código de Sessão Dinâmico (120s)** para qualquer contato telefônico durante a janela de crise.
+| Ação | Quem | Onde | Estado |
+| --- | --- | --- | --- |
+| Ler alertas | Plantão | `GET /siem/alerts` | Suportado |
+| Ler eventos sem senha, token ou documento | Plantão | `GET /siem/events` | Suportado. Não há arquivo de exportação; a evidência é a resposta JSON |
+| Revogar a versão ativa | Operador | `POST /admin/registry/revoke` com sessão ou `ADMIN_TOKEN` | Suportado no SQLite. A transação on-chain só sai se o nó e o contrato estiverem configurados |
+| Encerrar a sessão atual | Operador | `POST /admin/auth/logout` | Suportado só para o token apresentado |
+| Encerrar todas as sessões de operador | Operador | — | Não suportado |
 
-## Bloco 3: 15–25 min — Forense e Bloqueio de Superfície
+## 5–15 min — Aviso e investidor
 
-1. **Exportar trilha sanitizada do Mini-SIEM** (`GET /siem/events`) preservando evidências sem vazar dados sensíveis.
-2. **Conferir integridade**: validar que o `keccak256` do snapshot local no SQLite WAL bate exatamente com o `registryHash` publicado na blockchain.
-3. **Rotacionar segredos e credenciais**: trocar `ADMIN_TOKEN`, chaves de sessão e revisar permissões `PUBLISHER_ROLE`.
+| Ação | Quem | Onde | Estado |
+| --- | --- | --- | --- |
+| Publicar comunicado assinado | Operador | `POST /admin/communiques` | Suportado. Fica na API local |
+| Avisar no quadro `#plantao-glina.example` | Plantão | Texto deste roteiro | Manual. Não há envio |
+| Orientar quem perguntar | Atendimento | Verificador e código de sessão em `/` | Manual. Dizer: reconhecido significa que o canal está na lista vigente; não reconhecido não é golpe comprovado; sem assinatura válida ou fora do prazo, não dá para confirmar |
+| Pedir senha, semente ou transferência | — | — | Fora do roteiro |
 
-## Bloco 4: 25–30 min — Fechamento e Prevenção de Regressão
+## 15–25 min — Conferência
 
-1. **Atualizar suíte de benchmark**: incluir as mensagens, domínios e padrões de engenharia social do incidente em `docs/mensagens-sinteticas.json`.
-2. **Executar Quality Gate**: rodar `GET /verify/benchmark` e `npm test` garantindo `FPR <= 5%` e `Recall >= 90%`.
-3. **Registrar lições aprendidas** no War Room (`/incidente`) e marcar o incidente como `contained`.
+| Ação | Quem | Onde | Estado |
+| --- | --- | --- | --- |
+| Comparar hash local e `latest()` | Operador | `GET /registry/status` | Suportado. Sem nó, `source` fica `local_registry` e `hashMatchesOnChain` fica nulo |
+| Trocar `ADMIN_TOKEN` e a chave de teste | Operador | `.env` local, fora do Git | Manual |
+| Isolar o laboratório | Plantão | Processos e o Hardhat da suíte só em `127.0.0.1` | Já é o desenho. `POST /publish` do laboratório só aceita chainId 31337. Não apontar a suíte para outro host. A revogação da API continua em `POST /admin/registry/revoke` |
+
+## 25–30 min — Depois
+
+| Ação | Quem | Onde | Estado |
+| --- | --- | --- | --- |
+| Incluir a mensagem nova no conjunto | Plantão | `docs/mensagens-sinteticas.json` | Manual. Rodar o benchmark de novo |
+| Marcar o exercício como contido | Plantão | passos do incidente em `/incidente` | Suportado quando todos os passos do exercício são marcados (`status: contained`) |
+| Enviar relatório para fora | — | — | Não fazer nesta simulação |

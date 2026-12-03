@@ -5,7 +5,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 
 <BaseLayout
   title="Laboratório Red vs Blue"
-  description="Arena local de segurança comparando o alvo vulnerável (127.0.0.1:4001) e a cópia blindada (127.0.0.1:4002), com teste de sobrecarga DDoS."
+  description="Relatório do laboratório local. A suíte compara o alvo de treino e a cópia blindada em portas efêmeras de 127.0.0.1."
 >
   <header class="page-hero">
     <p class="eyebrow">Treino local</p>
@@ -28,7 +28,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         <span id="kpi-hard" class="kpi-value">—</span>
       </div>
       <div class="kpi-card">
-        <span class="kpi-label">Carga DDoS (autocannon)</span>
+        <span class="kpi-label">Rajada curta (autocannon)</span>
         <span id="kpi-ddos" class="kpi-value">—</span>
       </div>
     </div>
@@ -36,7 +36,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   </section>
 
   <section class="panel">
-    <h2>As 6 Falhas Testadas (Ordenadas por Gravidade)</h2>
+    <h2>Falhas do último relatório</h2>
     <div class="table-wrap">
       <table>
         <thead>
@@ -44,8 +44,8 @@ import BaseLayout from "../layouts/BaseLayout.astro";
             <th>ID</th>
             <th>Gravidade</th>
             <th>Falha & Impacto</th>
-            <th>Alvo Vulnerável (:4001)</th>
-            <th>Alvo Blindado (:4002)</th>
+            <th>Alvo de treino</th>
+            <th>Cópia blindada</th>
             <th>Correção Aplicada</th>
           </tr>
         </thead>
@@ -61,8 +61,10 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     <p class="mono">npm run lab:verify -w @verity/lab</p>
     <p class="mono">docker compose -f lab/docker-compose.yml up --build</p>
     <p class="note">
-      A API principal (<code>apps/api</code>) permanece 100% blindada. Todo código frágil fica
-      confinado a <code>lab/vulnerable-app</code> e restrito a <code>127.0.0.1</code>.
+      A suíte sem EVM usa portas efêmeras. O Docker em 4001 e 4002 é opcional.
+      Com o nó local, <code>POST /publish</code> espera o recibo de <code>RegistroOficial</code>.
+      Sem o nó, a resposta fica <code>published: false</code>. O código frágil fica em
+      <code>lab/vulnerable-app</code>.
     </p>
   </section>
 
@@ -92,8 +94,15 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     mitigation: string;
   }
 
+  interface LabRevision {
+    baseCommit?: string;
+    workingTreeDirty?: boolean | null;
+    examinedFingerprint?: string;
+  }
+
   interface LabReport {
     executedAt: string | null;
+    revision?: string | LabRevision;
     mode: string;
     findings: LabFinding[];
     loadTest: {
@@ -124,7 +133,18 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       kpiDdos.textContent = report.loadTest
         ? `${report.loadTest.requestsPerSecAvg} req/s · ${report.loadTest.status4xxRateLimited} bloqueios 429 (${report.loadTest.errors} erros)`
         : "—";
-      labMeta.textContent = `Executado em ${report.executedAt ?? "—"} · Eventos capturados no Mini-SIEM: ${report.siemEventsCapturedOnHardened ?? 0}`;
+      const revision = report.revision;
+      const revisionText =
+        revision && typeof revision === "object"
+          ? `commit-base ${revision.baseCommit?.slice(0, 12) ?? "—"} · árvore ${
+              revision.workingTreeDirty === true
+                ? "suja"
+                : revision.workingTreeDirty === false
+                  ? "limpa"
+                  : "desconhecida"
+            } · arquivos ${revision.examinedFingerprint?.slice(0, 12) ?? "—"}`
+          : `revisão ${typeof revision === "string" ? revision : "—"}`;
+      labMeta.textContent = `Executado em ${report.executedAt ?? "—"} · ${revisionText} · Eventos no SIEM do alvo blindado: ${report.siemEventsCapturedOnHardened ?? 0}`;
 
       tbody.replaceChildren();
       for (const f of report.findings) {

@@ -161,7 +161,7 @@ function runLabSummary() {
 
   writeSummary(
     [
-      "### ⚔️ Arena Red Team vs Blue Team + Teste DDoS (CI)",
+      "### Arena local e rajada curta (CI)",
       "",
       "| ID | Gravidade | Falha | Alvo Vulnerável | Alvo Blindado |",
       "| --- | --- | --- | --- | --- |",

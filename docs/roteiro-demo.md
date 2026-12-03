@@ -19,10 +19,10 @@ Esse comando compila o monorepo, sobe o nó EVM local (`127.0.0.1:8545`), implan
    - Clicar em **"Reportar Tentativa à Glina (War Room)"** ou **"Baixar Dossiê de Evidência (JSON)"**.
 2. **T+1:30 — Firewall Web3 Pré-Assinatura (`/carteira`):**
    - Comparar depósito legítimo no `MockGlinaVault` (`baixo`) contra `approve(MaxUint256)`, `EIP-712 Permit` e **Multicall oculto** (`multicall` escondendo `approve` ilimitado dentro de um `claimReward`).
-   - Mostrar diff **Saldo Antes → Depois**, **Permissões Antes → Depois** e a **Simulação Pós-Assinatura**.
+   - Mostrar a tabela ilustrada de saldo e a permissão ilustrada. Dizer que os números partem de 10 ETH e 10000 gUSD fixos. A leitura do saldo real antes e depois continua pendente.
 3. **T+2:45 — Arena Red Team vs Blue Team (`/laboratorio`):**
-   - Mostrar resultados ao vivo de `npm run lab:verify -w @verity/lab`: as 6 falhas exploradas em `lab/vulnerable-app` (`:4001`) e 100% bloqueadas em `lab/hardened-app` (`:4002`), além do teste de carga DDoS com `autocannon`.
+   - Mostrar a tabela sem EVM e dizer que ela não escreve no contrato. Abrir a seção "Publicação on-chain": a conta de leitura no alvo frágil muda `latest()`, a conta sem papel no blindado recebe 403 e `latest()` fica igual, e o admin do blindado publica. O nó da suíte escuta só em `127.0.0.1` e é encerrado no fim. A rajada curta de `autocannon` não cobre qualquer negação de serviço.
 4. **T+3:45 — War Room dos 30 Minutos + Kill-Switch (`/incidente`):**
    - Mostrar o alerta reportado pelo investidor já aparecendo no **Mini-SIEM**, acionar o **Kill-Switch** (`glina-demo-admin-2026` no modo apresentação) e provar na hora que `POST /verify` rebaixa para `cannot_confirm`.
 5. **T+4:30 — Protocolo, Benchmark & Esteira DevSecOps (`/protocolo` e `.github/workflows/`):**
-   - Exibir a matriz de confusão do benchmark de 40 casos (`FPR = 0%`, `Recall = 100%`), o Bookmarklet dinâmico e os workflows DevSecOps em `.github/workflows/`.
+   - Exibir a matriz do conjunto curado de 40 casos e dizer que os erros conhecidos estão em `docs/mensagens-adversariais.json`. Mostrar o bookmarklet e os workflows em `.github/workflows/`.

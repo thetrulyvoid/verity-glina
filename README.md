@@ -3,7 +3,7 @@
 **Plataforma de Defesa Anti-Golpe, Firewall Web3 Pré-Assinatura e Laboratório Red Team vs Blue Team.**
 
 Hacklab Glina 2026 — **Desafio 10: "Não caia no golpe nem deixe invadir" (Nível Difícil)**.  
-> **Aviso:** Cenário e dados 100% fictícios. O laboratório vulnerável roda exclusivamente em `127.0.0.1` via Docker local para demonstração controlada. **Não use em produção.**
+> **Aviso:** Cenário e dados 100% fictícios. A suíte do laboratório sobe os dois processos em `127.0.0.1`, em portas efêmeras. O Docker em `:4001` e `:4002` é opcional e não é o que a suíte mede. **Não use em produção.**
 
 ---
 
@@ -26,55 +26,49 @@ As regras formais estão em [`docs/protocolo.md`](docs/protocolo.md) e na págin
   - **Widget / Bookmarklet Multicanal** para checagem instantânea de qualquer página ou texto selecionado.
 - **Firewall Web3 Pré-Assinatura ("Raio-X da Carteira" + Lina)**:
   - Decodifica calldata (`approve`, `setApprovalForAll`, `transferFrom`, `multicall`, chamadas desconhecidas) e **mensagens tipadas EIP-712 (`Permit`, `Permit2`, ordens off-chain)**.
-  - Executa **Simulação EVM real** em nó local Hardhat/Anvil mostrando diff visual **Saldo Antes → Saldo Depois** e **Permissões Antes → Permissões Depois**.
+  - Decodifica a chamada e monta uma tabela ilustrada de saldo e permissão a partir dos parâmetros. Se houver nó local, `eth_call` só indica se a chamada foi aceita (`simulationSource: evm_local`). Os números da tabela não são o saldo lido da cadeia.
   - **Lina (Assistente Educativa)**: classifica o risco (`baixo`, `atenção`, `perigo`) com justificativa auditável e traduz o impacto em 1–2 frases calmas em português, usando **motor determinístico testável em CI** (zero alucinação, sem recomendar investimentos), com gancho opcional para enriquecimento via LLM controlado por feature flag.
 - **Arena Red Team vs Blue Team + Mini-SIEM + War Room de 30 Minutos**:
-  - Sistema fictício próprio (**"Portal do Atualizador Glina"**: login, painel admin, envio de documentos, SQLite e rotina que grava na blockchain) em **dois containers locais espelhados em `127.0.0.1`** (`lab/vulnerable-app` vs `lab/hardened-app`), mantendo a API principal (`apps/api`) 100% blindada.
-  - **Suíte automatizada de exploits + teste de carga/DDoS (`autocannon`)** provando matematicamente cada falha no alvo vulnerável e o bloqueio completo no alvo blindado.
+  - Sistema fictício próprio (**"Portal do Atualizador Glina"**: login, painel admin, envio de documentos e SQLite) em dois processos locais em `127.0.0.1` (`lab/vulnerable-app` e `lab/hardened-app`). Com o nó local no ar, `POST /publish` envia a transação para `RegistroOficial` e só responde sucesso depois do recibo. A API principal não contém o código frágil.
+  - A suíte `lab/verify-lab.mjs` prova cada falha no alvo frágil e o bloqueio no blindado. O `autocannon` é uma rajada curta em `/health`. `lab/lab.test.mjs` só chama essa suíte.
   - **Mini-SIEM em tempo real** que detecta tentativas suspeitas (burst 429, SQLi/XSS payloads, brute-force, falha de assinatura, tentativa de publicação não autorizada) e aciona alertas no **War Room Interativo de 30 Minutos**, conectado ao botão real de **Kill-Switch / Revogação on-chain (`revoke()`)**.
 - **Benchmark Científico Anti-Phishing ao Vivo**:
   - Dataset versionado de casos legítimos vs golpes (homógrafos Unicode/IDN, typosquatting, brand impersonation, engenharia social, drainers, PDFs adulterados) exibindo **matriz de confusão, precisão, recall e taxa de falsos positivos** no painel e travado por gate no CI.
 
 ---
 
-## 2. Arquitetura Alvo
+## 2. Arquitetura em execução
+
+O desenho abaixo descreve o que o código faz hoje. O plano original das fases 2 a 8 está mais abaixo e não substitui esta seção.
 
 ```text
                        ┌───────────────────────────────────────────────────────┐
-                       │      apps/site (Astro - Security Command Center)      │
-                       │  / (10s Verify + File Forensic + Session Handshake)   │
-                       │  /carteira (Tx Firewall + EVM Diff + Lina)            │
-                       │  /laboratorio (Red vs Blue Arena + DDoS + Metrics)    │
-                       │  /incidente (War Room 30m + Mini-SIEM + Kill-Switch)  │
-                       │  /protocolo (Trust Chain + Benchmark + Bookmarklet)   │
+                       │      apps/site (Astro)                                │
+                       │  / (verificação, forense no navegador, sessão)        │
+                       │  /carteira (decodificação + tabela ilustrada + Lina)  │
+                       │  /laboratorio (relatório da suíte + rajada curta)     │
+                       │  /incidente (roteiro 30 min + SIEM + revogação)       │
+                       │  /protocolo (cadeia de confiança + benchmark)         │
                        └──────────────────────────┬────────────────────────────┘
                                                   │ HTTP JSON (CORS estrito + Zod)
                                                   ▼
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                       apps/api (NestJS Modular - 100% Blindada)                        │
-│  Helmet • @nestjs/throttler • ZodValidationPipe • OpenAPI/Swagger • Logger Redigido    │
+│                       apps/api (NestJS)                                                │
+│  Helmet • @nestjs/throttler • ZodValidationPipe • OpenAPI/Swagger • Logger redigido    │
 │                                                                                        │
-│  ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌────────────────────────────────┐ │
-│  │ VerifyModule │ │ SealsModule  │ │ RegistryMod  │ │      WalletFirewallModule      │ │
-│  │ Heurísticas  │ │ EIP-712 Msg  │ │ Assinatura + │ │ ABI + EIP-712 + EVM Simulation │ │
-│  │ Extrator Msg │ │ Handshake QR │ │ Sync OnChain │ │ Diff Saldo/Permissões + Risco  │ │
-│  │ Benchmark FP │ │ Hash PDF/Aud │ │ SQLite WAL   │ │                                │ │
-│  └──────────────┘ └──────────────┘ └──────┬───────┘ └───────────────┬────────────────┘ │
-│  ┌──────────────┐ ┌──────────────┐ ┌──────┴───────┐ ┌───────────────┴────────────────┐ │
-│  │  LinaModule  │ │  SiemModule  │ │ IncidentMod  │ │          AdminModule           │ │
-│  │ Determiníst. │ │ Audit Stream │ │ Playbook 30m │ │ Argon2id + Sessão + RBAC +     │ │
-│  │ + Flag LLM   │ │ Anomaly Rule │ │ Kill-Switch  │ │ Publicação/Revogação On-Chain  │ │
-│  └──────────────┘ └──────────────┘ └──────────────┘ └────────────────────────────────┘ │
+│  VerifyModule · SealsModule · RegistryModule · WalletFirewallModule                    │
+│  LinaModule · SiemModule · IncidentModule · AdminModule                                │
+│  Carteira: decodifica a chamada. eth_call, se houver nó, só diz se a chamada passou.  │
+│  A tabela de saldo parte de 10 ETH e 10000 gUSD fictícios.                            │
 └───────────────────────────────┬──────────────────────────────┬─────────────────────────┘
                                 │ viem RPC                     │
                                 ▼                              ▼
             ┌────────────────────────────────────┐   ┌───────────────────────────────────┐
-            │     contracts/ (Hardhat + Viem)    │   │   lab/ (Docker isolado 127.0.0.1) │
-            │  • Nó local Hardhat/Anvil (Demo)   │   │  • lab/vulnerable-app (:4001)     │
-            │  • Sepolia Testnet (via .env)      │   │  • lab/hardened-app   (:4002)     │
-            │  • RegistroOficial.sol (RBAC,      │   │  • Portal do Atualizador Glina    │
-            │    publish, revoke, validUntil)    │   │  • Suite Red Team + DDoS Load     │
-            │  • Contratos mock ERC20/NFT p/ sim │   │  • Relatório Automático JSON/MD   │
+            │     contracts/ (Hardhat + viem)    │   │   lab/ (127.0.0.1)                │
+            │  • Nó local na demo                │   │  • vulnerable-app e hardened-app  │
+            │  • Sepolia: script, sem deploy     │   │  • portas efêmeras na suíte       │
+            │  • RegistroOficial.sol             │   │  • POST /publish no nó local      │
+            │  • Mocks ERC-20/NFT                │   │  • Docker :4001/:4002 opcional    │
             └────────────────────────────────────┘   └───────────────────────────────────┘
 ```
 
@@ -84,7 +78,7 @@ Todo payload entre API NestJS, Frontend Astro, Scripts de Contrato e Laboratóri
 - `VerifyRequest`, `VerifyResponse` (`recognized` | `not_recognized` | `cannot_confirm` + `extractedEntities` + `heuristics` + `linaExplanation` + `onChainProof`)
 - `FileForensicResult` (client-side SHA-256 + metadados PDF/Áudio + flags de risco)
 - `SessionHandshakeChallenge` & `SessionHandshakeVerification`
-- `WalletInspectRequest`, `WalletInspectResponse` (função decodificada, parâmetros, EIP-712, `stateDiff` antes/depois, `riskLevel`: `low` | `attention` | `danger`, `linaSummary`)
+- `WalletInspectRequest`, `WalletInspectResponse` (função decodificada, parâmetros, EIP-712, tabela ilustrada de saldo e permissão, `riskLevel`: `low` | `attention` | `danger`, `linaSummary`)
 - `SiemEvent`, `IncidentTimelineState`, `BenchmarkReport`
 
 ---
@@ -94,10 +88,10 @@ Todo payload entre API NestJS, Frontend Astro, Scripts de Contrato e Laboratóri
 | Workspace / Diretório | Responsabilidade | Stack Principal | Pode rodar em paralelo com |
 | --- | --- | --- | --- |
 | `packages/shared` | Schemas Zod, canonicalização `keccak256`, utilitários EIP-712, heurísticas puras, motor determinístico da Lina, parser forense de metadados | TypeScript 6, Zod, viem, Vitest | Base para demais workspaces |
-| `contracts` | `RegistroOficial.sol`, mocks ERC-20/ERC-721/Permit para simulação EVM, deploy local (Anvil/Hardhat) e Sepolia | Solidity, Hardhat 3, OpenZeppelin 5, viem | `lab`, `docs` |
+| `contracts` | `RegistroOficial.sol`, mocks ERC-20/ERC-721/Permit, deploy no nó local do Hardhat. O script da Sepolia existe e não foi executado numa rede pública | Solidity, Hardhat 3, OpenZeppelin 5, viem | `lab`, `docs` |
 | `apps/api` | API NestJS modular (Verify, Registry, Seals, WalletFirewall, Lina, Siem, Incident, Admin), SQLite WAL, OpenAPI | NestJS, TypeScript, better-sqlite3, Argon2, Helmet, Throttler, Vitest/Supertest | `contracts`, `lab` (após contratos em `shared`) |
 | `apps/site` | Interface Astro "Security Command Center", mobile-first, acessível, auditoria client-side PDF/Áudio, Raio-X Web3, War Room e Arena Lab | Astro, CSS Design System, TypeScript, Web Crypto API | `lab`, `docs` (após contratos OpenAPI/`shared`) |
-| `lab` | Par espelhado `lab/vulnerable-app` vs `lab/hardened-app` (Docker `127.0.0.1`), suíte de exploits Red Team, teste DDoS (`autocannon`), gerador de relatório | Docker Compose, Node.js/TypeScript, SQLite, autocannon, Vitest | `apps/site`, `contracts` |
+| `lab` | Par `lab/vulnerable-app` e `lab/hardened-app`. A suíte sem EVM usa portas efêmeras. `lab/chain-suite.mjs` sobe um nó Hardhat em `127.0.0.1`, implanta `RegistroOficial` e encerra o nó. O `autocannon` mede uma rajada curta | Node.js, SQLite, viem, autocannon, Vitest. Docker Compose é opcional | `apps/site` |
 | `docs` | Protocolo de verificação, Playbook Operacional de 30 min, Matriz de Ameaças, Relatório do Laboratório, Dataset sintético de benchmark | Markdown, JSON | Qualquer fase |
 
 ---
@@ -109,14 +103,23 @@ Este plano foi desenhado para ser executado de forma **incremental, verificável
 ### Estado Atual do Repositório
 - **Fase 1 (Base & Scaffolding):** `✅ Concluída` — Monorepo npm, `@verity/shared`, `RegistroOficial.sol`, docs e CI.
 - **Fase 2 (NestJS + EIP-712 Real):** `✅ Concluída` — API migrada para NestJS modular (`apps/api`) e assinatura EIP-712 real.
-- **Fase 3 (Anti-Phishing + Forense Client-Side + Anti-Deepfake + Benchmark):** `✅ Concluída` — 40 casos no benchmark (`FPR = 0%`, `Recall = 100%`), auditoria local PDF/áudio sem upload e Handshake dinâmico 120s.
-- **Fase 4 (Firewall Web3 + EVM Local + Sepolia):** `✅ Concluída` — Decodificador ABI/EIP-712, simulação Antes vs Depois e mocks Solidity (`MockGlinaUSD`, `MockGlinaVault`, `MockDrainer`).
-- **Fase 5 (Laboratório Red vs Blue + DDoS):** `✅ Concluída` — 6 falhas reproduzidas em `lab/vulnerable-app` (`:4001`) e 100% bloqueadas em `lab/hardened-app` (`:4002`), com teste `autocannon`.
+- **Fase 3 (Anti-Phishing + Forense Client-Side + Anti-Deepfake + Benchmark):** conjunto curado de 40 casos em `docs/mensagens-sinteticas.json` passa no gate (`FPR <= 5%`, `Recall >= 90%`). Os limites que esse conjunto não mostra estão em `docs/mensagens-adversariais.json` e em [`docs/limites-verificador.md`](docs/limites-verificador.md).
+- **Fase 4 (Firewall Web3 + rede local):** decodificador ABI/EIP-712 e mocks Solidity. A tabela antes/depois é ilustrada. Sepolia não está publicada; o script existe e só roda com RPC e chave de teste no `.env`.
+- **Fase 5 (Laboratório local):** `npm run lab:verify -w @verity/lab` sobe os dois alvos em portas efêmeras, sobe um Hardhat só em `127.0.0.1`, mede a publicação e encerra o nó. A suíte de `lab/lab.test.mjs` não sobe nó e não prova escrita on-chain. O Docker em `:4001` e `:4002` é opcional. O `autocannon` é uma rajada curta.
 - **Fase 6 (Mini-SIEM + War Room 30m):** `✅ Concluída` — Alertas de anomalia, playbook interativo de 30 minutos e Kill-Switch autenticado.
 - **Fase 7 (Astro Security Command Center):** `✅ Concluída` — 5 páginas completas mobile-first e acessíveis (`/` , `/carteira`, `/laboratorio`, `/incidente`, `/protocolo`).
 - **Fase 8 (Integração Final & Gates):** `✅ Concluída` — Pipeline `npm run demo:check` e documentação operacional completos.
 
+Dois pedidos do plano original continuam em aberto ou foram entregues de outro modo:
+
+- A simulação que leria saldo e permissão na cadeia, antes e depois da transação, não está no código. A carteira decodifica a função, classifica o risco e, com nó local, faz `eth_call`. `buildWalletStateDiff` parte de 10 ETH e 10000 gUSD fixos. Se a banca exigir o estado real, o item continua pendente. Detalhe em [`docs/limites-verificador.md`](docs/limites-verificador.md).
+- A fase 5 pedia seis falhas. A suíte sem EVM prova onze falhas locais em `lab/verify-lab.mjs` e não escreve no contrato. A publicação do laboratório no `RegistroOficial` é outra suíte, `lab/chain-suite.mjs`, só no nó local. A Sepolia continua sem deploy.
+
 ---
+
+### Plano original das fases 2 a 8
+
+O texto de cada fase abaixo é o pedido escrito para os agentes. O estado entregue está na lista anterior e na seção 5. Onde o pedido e a entrega divergem, a fase traz uma nota de entrega.
 
 ### Fase 2 — Contratos de Dados, Criptografia Real e Migração da API para NestJS
 **Objetivo:** Substituir o esqueleto Express por uma **API NestJS modular** 100% blindada, com verificação criptográfica real (assinatura ECDSA/EIP-712 + validação on-chain) e contratos completos no `@verity/shared`.
@@ -169,8 +172,10 @@ Este plano foi desenhado para ser executado de forma **incremental, verificável
 
 ---
 
-### Fase 4 — Blockchain Híbrida (Hardhat/Anvil Local + Sepolia) e Firewall Web3 Pré-Assinatura
-**Objetivo:** Conectar o verificador ao contrato `RegistroOficial.sol` de verdade e entregar o **Firewall Web3 com Simulação EVM Antes vs Depois**.
+### Fase 4 — Blockchain híbrida e firewall Web3 pré-assinatura
+**Pedido original:** conectar o verificador ao contrato `RegistroOficial.sol` e entregar uma simulação que comparasse saldo e permissão antes e depois, lidos da cadeia.
+
+**Entrega:** o verificador lê o contrato quando o nó local está no ar. A carteira decodifica a chamada e classifica o risco. `eth_call` só indica se a chamada foi aceita. A tabela de saldo é ilustrada. A Sepolia não foi publicada. A leitura do estado real antes e depois continua pendente.
 
 **Tarefas para o Agente:**
 1. **Contratos & Ambiente EVM Determinístico (`contracts/`)**:
@@ -186,9 +191,7 @@ Este plano foi desenhado para ser executado de forma **incremental, verificável
    - Endpoint `POST /wallet/inspect` aceitando:
      - **Transação EVM** (`from`, `to`, `value`, `data`, `chainId`) — decodifica assinatura da função e parâmetros (ERC-20 `approve`, `transfer`, `transferFrom`, `increaseAllowance`; ERC-721/1155 `setApprovalForAll`; `multicall` recursivo; `delegatecall`/unknown selector).
      - **Mensagem Tipada EIP-712** (`domain`, `primaryType`, `message`) — decodifica `Permit` (EIP-2612), `PermitSingle`/`PermitBatch` (Permit2) e assinaturas off-chain de transferência/ordem.
-   - **Simulação EVM Real (Antes vs Depois)**:
-     - Executa simulação determinística contra o nó local EVM (ou fallback estático anotado quando offline) comparando **Saldo Antes vs Depois** e **Allowance/Permissões Antes vs Depois**.
-     - Cruza contrato-alvo e `spender` contra o **Registro Oficial Glina**.
+   - **Pedido original de simulação de estado.** A entrega cruza o contrato e o `spender` com o registro e monta a tabela ilustrada descrita acima. Ela não lê saldo nem allowance do nó.
    - **Classificação de Risco + Lina**:
      - Classifica em `low` (baixo), `attention` (atenção) ou `danger` (perigo) com motivos objetivos (ex.: aprovação ilimitada `MaxUint256`, `spender` fora do registro oficial, `setApprovalForAll(true)`, `Permit` com prazo longo, chamada não decodificável).
      - Gera resumo em 1–2 frases da **Lina** + tabela comparativa ("O que a carteira mostra em hex" vs "O que realmente vai acontecer").
@@ -196,37 +199,38 @@ Este plano foi desenhado para ser executado de forma **incremental, verificável
 
 **Quality Gates da Fase 4:**
 - `npm test -w @verity/contracts` verde (incluindo mocks).
-- Testes de integração em `WalletFirewallModule` cobrindo os 6 cenários (legítimos + drainers) com simulação de diff Antes vs Depois.
+- Testes de `WalletFirewallModule` cobrindo os 6 cenários de classificação. Eles não comparam saldo lido da cadeia.
 - Teste comprovando que revogar a versão no contrato altera imediatamente a resposta de `POST /verify`.
 
 ---
 
-### Fase 5 — Laboratório Red Team vs Blue Team (Sistema Fictício Próprio + Exploits + DDoS)
-**Objetivo:** Construir e testar **exclusivamente na própria cópia local** o sistema fictício completo exigido pelo enunciado (login, painel admin, envio de documentos, banco SQLite e rotina que grava na blockchain), demonstrando cada falha, corrigindo-a e provando com testes automatizados.
+### Fase 5 — Laboratório local
+**Pedido original:** um sistema fictício com login, painel, documentos, SQLite e rotina que grava na blockchain, com seis falhas e testes em `lab/tests/*.test.ts`. Esses arquivos de teste não foram criados.
+
+**Entrega:** login, painel, documentos e SQLite nos dois alvos. `POST /publish` chama `RegistroOficial` no nó Hardhat local e espera o recibo. Sem nó, a resposta fica `published: false`. Onze provas locais estão em `lab/verify-lab.mjs` e não escrevem no contrato. A prova on-chain está em `lab/chain-suite.mjs`. `lab/lab.test.mjs` chama só a suíte sem EVM. O relatório guarda o commit-base e a impressão digital dos arquivos executados.
 
 **Política de Isolamento do Laboratório:**
 - `apps/api` permanece **100% blindada** em todos os momentos.
 - Todo código propositalmente vulnerável fica **confinado em `lab/vulnerable-app`**, com banner explícito `LABORATÓRIO LOCAL DE TREINO — NÃO USAR EM PRODUÇÃO`, publicado **exclusivamente em `127.0.0.1`** no `lab/docker-compose.yml` e nunca importado por `apps/*` ou `packages/*`.
 - `lab/hardened-app` implementa exatamente as mesmas funcionalidades de negócio (**Portal do Atualizador Glina**), porém com todas as defesas aplicadas.
 
-**As 6 Falhas Demonstradas, Corrigidas e Cobertas por Testes:**
+**Provas da entrega:**
 
-| # | Gravidade | Falha no `lab/vulnerable-app` | Impacto Real (o que o invasor consegue) | Correção no `lab/hardened-app` | Prova Automatizada |
-| --- | --- | --- | --- | --- | --- |
-| 1 | **Crítica** | **SQL Injection** no login e busca de registros (concatenação direta de SQL) | Bypass de autenticação como admin e extração/alteração da base local antes da publicação | Prepared statements (`?`), validação Zod e princípio do menor privilégio | `lab/tests/sqli.test.ts` (explora `:4001`, falha bloqueado em `:4002`) |
-| 2 | **Crítica** | **Quebra de Autorização + Segredo Exposto na Rotina On-Chain** (rota `/publish` sem verificação robusta de sessão/role/assinatura + chave/token vazando em resposta/log) | Invasor publica hash falso na blockchain sem quebrar a blockchain | RBAC estrito, sessões `HttpOnly`/`SameSite`, assinatura verificada, segredos só em env e logger redigido | `lab/tests/auth-onchain.test.ts` |
-| 3 | **Alta** | **Senhas Fracas em Texto Plano / Sessão Previsível** | Comprometimento imediato de contas administrativas e sequestro de sessão | `Argon2id` (`passwords.ts`), política de senha forte, token criptográfico (`randomBytes(32)`) + comparação `timingSafeEqual` | `lab/tests/passwords-session.test.ts` |
-| 4 | **Alta** | **Stored XSS + Upload Malicioso / Path Traversal** no envio de documentos (aceita SVG/HTML com `<script>` e nome de arquivo cru) | Execução de script na sessão do administrador (roubo de sessão/ação forçada) e sobrescrita de arquivos | Validação de magic bytes (PDF/PNG), nome aleatório UUID, storage fora da webroot, escape + CSP estrita | `lab/tests/upload-xss.test.ts` |
-| 5 | **Alta** | **Falta de Rate Limit + Payload Sem Limite (DoS / Brute Force)** | Sobrecarga e indisponibilidade do serviço de verificação e brute-force ilimitado no login | Rate limit por janela/IP (`HTTP 429`), limite de corpo (`16kb`), timeout e backpressure | `lab/load.mjs` (`autocannon`) + `lab/tests/dos.test.ts` |
-| 6 | **Média** | **Ausência de Monitoramento / Alerta de Incidente** | Ataques acontecem sem rastreabilidade e a empresa descobre tarde demais | Emissão de eventos para o Mini-SIEM com detecção de anomalias e disparo automático de alerta | `lab/tests/siem-alert.test.ts` |
+| ID | Função em `lab/verify-lab.mjs` | O que a prova observa |
+| --- | --- | --- |
+| F01 | `probeSqlInjection` | Login com aspas. O frágil autentica. O blindado responde 400 na checagem de formato |
+| F02 | `probeAuthAndPasswords` | Sem nó, a conta viewer recebe 503 `published: false` no frágil e 403 no blindado. A escrita on-chain é o caso C01/C02 de `lab/chain-suite.mjs` |
+| F03 | `probeAuthAndPasswords` | Token `sess-…` no frágil; 64 hex no blindado |
+| F04 | `probeStoredXss` | Título com script no painel. Independente do nome do arquivo |
+| F05 | `probePathTraversal` | `../fora.pdf` sai da pasta de upload. Independente do XSS |
+| F06 | `probeRateLimitAndBodyDoS` | Corpo de 32 kb e rajada `autocannon` dentro desta função. `lab/load.mjs` é outro script |
+| F07 | `probeSiemMonitoring` | `GET /siem` sem eventos no frágil e com eventos no blindado |
+| F08 | `probeSecretLeak` | Campo de segredo na resposta do frágil. O valor não entra no relatório |
+| F09 | `probeSessionExpiry` | Gancho de teste zera `expires_at` só no blindado |
+| F10 | `probeInvalidInput` | Usuário de um caractere |
+| F11 | `probeIdor` | Conta de leitura pede o perfil 1 |
 
-**Entregáveis da Fase 5:**
-- `lab/vulnerable-app` (`127.0.0.1:4001`) e `lab/hardened-app` (`127.0.0.1:4002`) no `lab/docker-compose.yml` (junto ao nó local Hardhat/Anvil opcional).
-- Comando único `npm run lab:verify -w @verity/lab`: executa todos os exploits contra `:4001` (espera vulnerabilidade reproduzida) e contra `:4002` (espera 100% bloqueado), roda o teste de sobrecarga `autocannon` comprovando disponibilidade sob carga, e gera o relatório estruturado em `docs/relatorio-laboratorio.md` + `apps/api/data/lab-report.json` (consumido pela página `/laboratorio`).
-
-**Quality Gates da Fase 5:**
-- `npm run lab:verify -w @verity/lab` retorna código `0` (100% exploits reproduzidos no alvo vulnerável, 100% mitigados no alvo blindado, serviço blindado mantém resposta saudável sob carga com HTTP 429 ativo).
-- `lab/load.mjs` continua recusando qualquer URL fora de `localhost`/`127.0.0.1`.
+**Como a suíte roda:** `npm run lab:verify -w @verity/lab` sobe os dois processos em portas efêmeras, sobe o Hardhat em `127.0.0.1` numa porta livre, implanta `RegistroOficial`, grava `docs/relatorio-laboratorio.md` e `apps/api/data/lab-report.json`, e encerra o nó. O Docker em `:4001` e `:4002` é opcional. A rajada mostra limite de taxa numa janela curta. `lab/load.mjs` continua recusando host fora de `localhost` e `127.0.0.1`.
 
 ---
 
@@ -268,9 +272,9 @@ Este plano foi desenhado para ser executado de forma **incremental, verificável
      - Selo de prova on-chain expansível (versão, hash `keccak256`, assinatura EIP-712, status na rede).
    - **`/carteira` (Firewall Web3 Pré-Assinatura)**:
      - Carregador de 1 clique dos 6 cenários (3 legítimos + 3 drainers: `approve` ilimitado, `setApprovalForAll`, `Permit` EIP-712) + input customizado de calldata/EIP-712.
-     - Visualização lado a lado **"O que a carteira mostra (Hex)" vs "Tradução da Lina"** + tabela visual de **Saldo Antes → Depois** e **Permissões Antes → Depois** + badge de risco (`Baixo`, `Atenção`, `Perigo`).
+     - Visualização lado a lado do hex e da tradução da Lina, mais a tabela ilustrada de saldo e permissão e o badge de risco (`Baixo`, `Atenção`, `Perigo`). A página não lê o saldo da cadeia.
    - **`/laboratorio` (Arena Red Team vs Blue Team)**:
-     - Tabela interativa das 6 falhas ordenadas por gravidade com resultado real da última execução (`lab-report.json`): status no `lab/vulnerable-app` (Explorado ❌) vs `lab/hardened-app` (Bloqueado ✅), métricas do teste de sobrecarga DDoS (req/s, latência, respostas HTTP 429, uptime) e explicação técnica de cada correção.
+     - Tabela com o último `lab-report.json`: o que foi explorado no alvo de treino e o que foi bloqueado na cópia blindada, mais a rajada curta de carga.
    - **`/incidente` (War Room dos 30 Minutos + Mini-SIEM)**:
      - Feed ao vivo de eventos/alertas do Mini-SIEM, cronômetro operacional `00:00 → 30:00`, checklist acionável por etapa e botão de **Simular Ataque / Acionar Kill-Switch On-Chain** (com confirmação explícita).
    - **`/protocolo` (Cadeia de Confiança, Benchmark & Widget Multicanal)**:
@@ -297,16 +301,16 @@ Este plano foi desenhado para ser executado de forma **incremental, verificável
 | Requisito do Enunciado | Nível | Onde está no Verity4Glina | Prova / Gate |
 | --- | --- | --- | --- |
 | Protocolo de verificação (selo, código de sessão, "isto é oficial?") | Fácil | `docs/protocolo.md`, `SealsModule`, `/` | Testes EIP-712 + Handshake |
-| Roteiro de resposta da empresa nos primeiros 30 min de um golpe | Fácil | `docs/roteiro-30min.md`, `IncidentModule`, `/incidente` | Teste e2e War Room + Kill-Switch |
+| Roteiro de resposta da empresa nos primeiros 30 min de um golpe | Fácil | `docs/roteiro-30min.md`, `IncidentModule`, `/incidente` | Parte das ações tem endpoint. Etapas manuais estão marcadas no roteiro |
 | 5+ exemplos de mensagens falsas classificados + revisão de segurança | Fácil | `docs/mensagens-sinteticas.json` (40+ casos), `docs/matriz-ameacas.md` | Benchmark CI |
 | Serviço que verifica link, código de mensagem ou carteira contra registro assinado | Médio | `apps/api` (`VerifyModule`, `RegistryModule`), `/` | Vitest + Supertest |
-| Laboratório local com sistema próprio (login, painel, upload, DB, writer blockchain) + >= 3 falhas demonstradas e corrigidas com testes | Médio / Difícil | `lab/vulnerable-app` vs `lab/hardened-app` (6 falhas), `docs/relatorio-laboratorio.md`, `/laboratorio` | `npm run lab:verify -w @verity/lab` |
-| Teste de sobrecarga (DDoS) com serviço de pé + rate limit + alerta de incidente | Difícil | `lab/load.mjs`, `@nestjs/throttler`, `SiemModule`, `/incidente` | `autocannon` + testes SIEM |
-| Decodificação + simulação de transação antes da assinatura + risco + Lina | Difícil | `WalletFirewallModule`, `LinaModule`, `contracts/mocks`, `/carteira` | Testes 6 cenários + diff EVM |
-| Heurísticas anti-phishing + comunicados assinados verificáveis em rede de teste + testes contra falsos positivos | Difícil | `packages/shared`, `RegistroOficial.sol` (Anvil + Sepolia), `GET /verify/benchmark` | Gate CI `FPR <= 5%`, `Recall >= 90%` |
+| Laboratório local com login, painel, upload, SQLite e `POST /publish` no `RegistroOficial` do nó local | Médio / Difícil | `lab/chain-suite.mjs`, `lab/verify-lab.mjs`, `docs/relatorio-laboratorio.md` | `npm run lab:verify -w @verity/lab` sobe e encerra o nó. `lab/lab.test.mjs` é só a suíte sem EVM |
+| Teste de sobrecarga com serviço de pé + limite de taxa + alerta | Difícil | `lab/verify-lab.mjs`, `@nestjs/throttler`, `SiemModule` | Rajada curta de `autocannon`. Não cobre qualquer negação de serviço |
+| Decodificação da transação antes da assinatura, risco e Lina. Leitura real de saldo e permissão antes/depois continua pendente | Difícil | `WalletFirewallModule`, `LinaModule`, `contracts/mocks`, `/carteira` | Seis cenários de classificação. Tabela ilustrada. Ver `docs/limites-verificador.md` |
+| Heurísticas anti-phishing + comunicados assinados verificáveis em rede de teste + testes contra falsos positivos | Difícil | `packages/shared`, `RegistroOficial.sol` na rede simulada do Hardhat, `GET /verify/benchmark` | Gate do conjunto de 40 casos. Sepolia não publicada. Limites em `docs/limites-verificador.md` |
 | **Diferencial 1:** Auditoria Client-Side de PDFs e Áudios (SHA-256 + Metadados Forenses + C2PA, zero upload) | Inovação | `packages/shared/src/forensics`, `/` | Testes com fixtures PDF/Áudio |
 | **Diferencial 2:** Handshake Anti-Deepfake para validar assessor em ligação (Código/QR dinâmico) | Inovação | `SealsModule`, `/` | Testes de expiração/assinatura |
-| **Diferencial 3:** Arena Red vs Blue ao vivo + War Room conectado ao Kill-Switch on-chain | Inovação | `lab/`, `SiemModule`, `IncidentModule`, `/laboratorio`, `/incidente` | Teste e2e completo |
+| **Diferencial 3:** Laboratório local + sala de resposta com revogação | Inovação | `lab/`, `SiemModule`, `IncidentModule`, `/laboratorio`, `/incidente` | `lab/lab.test.mjs`. A revogação on-chain só ocorre com o nó local no ar |
 
 ---
 
@@ -355,6 +359,12 @@ npm run deploy:sepolia -w @verity/contracts
 Laboratório local (`127.0.0.1`):
 
 ```bash
+npm run lab:verify -w @verity/lab
+```
+
+Esse comando também sobe e encerra um nó Hardhat em `127.0.0.1`. O Docker abaixo é opcional. Sem a configuração `chain`, o `POST /publish` do container não alega publicação.
+
+```bash
 docker compose -f lab/docker-compose.yml up --build
 npm run load -w @verity/lab
 ```
@@ -369,7 +379,7 @@ npm run build
 npm run demo:check
 ```
 
-Consulte também [`docs/arquitetura-e-stack.md`](docs/arquitetura-e-stack.md) para a justificativa detalhada de arquitetura e escolhas de stack (incluindo a evolução da API para NestJS modular).
+Limites medidos: [`docs/limites-verificador.md`](docs/limites-verificador.md). O que ainda depende do time: [`docs/checklist-edital.md`](docs/checklist-edital.md). Arquitetura: [`docs/arquitetura-e-stack.md`](docs/arquitetura-e-stack.md).
 
 ---
 
@@ -377,7 +387,7 @@ Consulte também [`docs/arquitetura-e-stack.md`](docs/arquitetura-e-stack.md) pa
 
 - **Fase 1 (Scaffolding inicial):** Cursor + Grok 4.7 para estrutura inicial do monorepo, contrato `RegistroOficial.sol`, esqueleto inicial, documentação de base e CI.
 - **Integração & Protocolo (`feat/operator-publish`):** Fechamento do protocolo (`SIGNER_ROLE`, `PUBLISHER_ROLE`, validade e as duas revogações) e fluxo do operador (`npm run publish:local`) gravando no SQLite e na rede simulada.
-- **Planejamento e Evolução (Fases 2–8):** Refatoração da API para NestJS modular (SOLID/Clean Code), Firewall Web3 pré-assinatura com simulação EVM, Laboratório dual-container completo com ataques/defesas e testes, Benchmark anti-phishing, War Room de resposta a incidentes e esteiras DevSecOps — com revisão humana de todas as falas da Lina e decisões de segurança.
+- **Planejamento e evolução (fases 2–8):** o plano original está na seção 4. A entrega inclui a API NestJS, a decodificação da carteira com tabela ilustrada, o laboratório local com onze provas, o benchmark e a sala de incidente. A simulação de saldo real e a publicação da Sepolia não entraram nessa entrega.
 
 ## Licença
 

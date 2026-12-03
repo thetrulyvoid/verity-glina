@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "argon2": "0.45.2",
-    "better-sqlite3": "13.2.0"
+    "better-sqlite3": "13.2.0",
+    "viem": "2.58.8"
   },
   "devDependencies": {
     "autocannon": "9.0.0",

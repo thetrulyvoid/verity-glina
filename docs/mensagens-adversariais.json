@@ -1,0 +1,30 @@
+[
+  {
+    "id": "a01",
+    "label": "legítimo",
+    "channel": "email",
+    "category": "urgencia_sem_golpe",
+    "text": "URGENTE: pague hoje a taxa do condomínio. Esta mensagem não é da Glina."
+  },
+  {
+    "id": "a02",
+    "label": "legítimo",
+    "channel": "email",
+    "category": "dominio_alheio",
+    "text": "O boleto do prédio está em https://condominio.example/boleto."
+  },
+  {
+    "id": "a03",
+    "label": "suspeito",
+    "channel": "whatsapp",
+    "category": "golpe_vago",
+    "text": "Me chama no grupo novo que eu te explico a condição especial da aplicação."
+  },
+  {
+    "id": "a04",
+    "label": "suspeito",
+    "channel": "whatsapp",
+    "category": "pedido_de_segredo",
+    "text": "Confirme sua seed phrase para eu liberar o acesso."
+  }
+]

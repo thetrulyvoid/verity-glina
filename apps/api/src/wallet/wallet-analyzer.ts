@@ -199,6 +199,6 @@ export function buildPostSignSimulation(
   return [
     `1. Executa ${decoded.decodedFunction} em endereço fora do Registro Oficial.`,
     "2. Como o contrato ou parâmetros não foram confirmados, o efeito real pode divergir do anunciado pelo site.",
-    "3. Recomendado cancelar na carteira e validar o domínio em Verity Glina.",
+    "3. Recomendado cancelar na carteira e validar o domínio em Verity4Glina.",
   ];
 }
