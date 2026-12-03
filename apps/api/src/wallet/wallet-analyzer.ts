@@ -170,3 +170,35 @@ export function buildHumanWalletSummary(
   }
   return `Executa ${decoded.decodedFunction} no contrato ${decoded.targetContract} (${targetLabel}).`;
 }
+
+export function buildPostSignSimulation(
+  decoded: StaticDecodeResult,
+  riskLevel: WalletRiskLevel,
+): string[] {
+  if (riskLevel === "low") {
+    return [
+      `1. Assinatura executa ${decoded.decodedFunction} apenas no escopo informado.`,
+      "2. Nenhuma permissão ilimitada é aberta para terceiros fora do Registro Oficial.",
+      "3. Saldo restante permanece sob controle exclusivo da sua carteira.",
+    ];
+  }
+  if (decoded.subCalls.length > 0 && decoded.unlimited) {
+    return [
+      `1. Transação entra como lote multicall com ${decoded.subCalls.length} sub-chamadas ocultas.`,
+      `2. Uma sub-chamada concede permissão ILIMITADA para ${decoded.spender ?? "operador desconhecido"}.`,
+      "3. Em seguida, o contrato externo pode chamar transferFrom() e zerar o saldo sem nova confirmação.",
+    ];
+  }
+  if (decoded.unlimited && decoded.spender) {
+    return [
+      `1. Sua assinatura grava allowance = ILIMITADO para ${decoded.spender}.`,
+      "2. Mesmo sem mover tokens nesta transação, o contrato autorizado ganha acesso contínuo.",
+      "3. Em segundos, o operador pode transferir 100% do ativo permitido para outra carteira.",
+    ];
+  }
+  return [
+    `1. Executa ${decoded.decodedFunction} em endereço fora do Registro Oficial.`,
+    "2. Como o contrato ou parâmetros não foram confirmados, o efeito real pode divergir do anunciado pelo site.",
+    "3. Recomendado cancelar na carteira e validar o domínio em Verity Glina.",
+  ];
+}

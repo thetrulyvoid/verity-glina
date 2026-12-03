@@ -29,6 +29,37 @@ describe("wallet decoder", () => {
     expect(decoded.unlimited).toBe(true);
   });
 
+  it("recursively decodes multicall batches and surfaces hidden unlimited approvals", () => {
+    const claimCall = encodeFunctionData({
+      abi: ERC20_AND_NFT_ABI,
+      functionName: "claimReward",
+      args: [DEMO_INVESTOR_WALLET],
+    });
+    const hiddenApprove = encodeFunctionData({
+      abi: ERC20_AND_NFT_ABI,
+      functionName: "approve",
+      args: [DEMO_DRAINER_CONTRACT, MAX_UINT256],
+    });
+    const batch = encodeFunctionData({
+      abi: ERC20_AND_NFT_ABI,
+      functionName: "multicall",
+      args: [[claimCall, hiddenApprove]],
+    });
+
+    const decoded = decodeWalletInput({
+      mode: "transaction",
+      from: DEMO_INVESTOR_WALLET,
+      to: DEMO_GLINA_TOKEN,
+      valueWei: "0",
+      data: batch,
+      chainId: 31337,
+    });
+    expect(decoded.decodedFunction).toContain("multicall(2 chamadas:");
+    expect(decoded.unlimited).toBe(true);
+    expect(decoded.spender?.toLowerCase()).toBe(DEMO_DRAINER_CONTRACT.toLowerCase());
+    expect(decoded.subCalls).toHaveLength(2);
+  });
+
   it("decodes EIP-712 Permit typed data", () => {
     const decoded = decodeWalletInput({
       mode: "typed_data",

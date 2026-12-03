@@ -14,6 +14,7 @@ import { LinaService } from "../lina/lina.service.js";
 import { RegistryService } from "../registry/registry.service.js";
 import {
   buildHumanWalletSummary,
+  buildPostSignSimulation,
   buildWalletStateDiff,
   classifyWalletRisk,
 } from "./wallet-analyzer.js";
@@ -91,6 +92,16 @@ export class WalletService {
       reasons,
       balancesBeforeAfter,
       permissionsBeforeAfter,
+      ...(decoded.subCalls.length > 0
+        ? {
+            decodedSubCalls: decoded.subCalls.map((c) => ({
+              decodedFunction: c.decodedFunction,
+              spender: c.spender,
+              unlimited: c.unlimited,
+            })),
+          }
+        : {}),
+      postSignAttackSimulation: buildPostSignSimulation(decoded, riskLevel),
       checkedAt: now.toISOString(),
     });
   }

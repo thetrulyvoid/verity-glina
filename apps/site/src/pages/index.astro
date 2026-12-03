@@ -181,6 +181,8 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         </div>
         <button type="button" class="btn" id="btn-gen-session">Gerar Código Dinâmico (120s)</button>
         <div id="session-generated" class="note" style="margin-top:0.65rem;"></div>
+        <div id="session-countdown" class="mono" style="margin-top:0.35rem;"></div>
+        <div id="session-qr" style="margin-top:0.75rem;"></div>
       </div>
 
       <div class="kpi-card">
@@ -232,7 +234,14 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 
 <script>
   import { inspectArtifactBytes } from "@verity/shared";
-  import { getApiBase, VERIFY_STATUS_LABELS, type VerifyStatusLabelKey } from "../lib/api";
+  import QRCode from "qrcode";
+  import {
+    downloadEvidenceDossier,
+    getApiBase,
+    reportToWarRoom,
+    VERIFY_STATUS_LABELS,
+    type VerifyStatusLabelKey,
+  } from "../lib/api";
 
   const apiBase = getApiBase();
   const titles = VERIFY_STATUS_LABELS;
@@ -344,6 +353,43 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     const chainText = body.onChainProof?.source === "onchain" ? "On-chain verificada" : "Snapshot local assinado";
     proof.textContent = `Versão: ${body.registryVersion ?? "—"} · ${sigText} · Fonte: ${chainText}`;
     result.append(proof);
+
+    const actionsRow = document.createElement("div");
+    actionsRow.className = "btn-row";
+    if (body.status !== "recognized") {
+      const reportBtn = document.createElement("button");
+      reportBtn.type = "button";
+      reportBtn.className = "btn btn-danger";
+      reportBtn.textContent = "Reportar Tentativa à Glina (War Room)";
+      const reportFeedback = document.createElement("span");
+      reportFeedback.className = "note";
+      reportBtn.addEventListener("click", async () => {
+        const res = await reportToWarRoom({
+          sourcePage: "verify",
+          indicatorKind: kindSelect.value,
+          indicatorValue: valueInput.value.trim().slice(0, 120),
+          summary: body.reasons[0] ?? "Indicador suspeito reportado pelo investidor",
+        });
+        reportFeedback.textContent = res
+          ? `Registrado no Mini-SIEM (${res.protocol}). Confira na aba War Room 30m!`
+          : "Não foi possível enviar ao Mini-SIEM agora.";
+      });
+      actionsRow.append(reportBtn, reportFeedback);
+    }
+
+    const dossierBtn = document.createElement("button");
+    dossierBtn.type = "button";
+    dossierBtn.className = "btn btn-secondary";
+    dossierBtn.textContent = "Baixar Dossiê de Evidência (JSON)";
+    dossierBtn.addEventListener("click", () => {
+      downloadEvidenceDossier("verity-evidencia", {
+        generatedAt: new Date().toISOString(),
+        checkedKind: kindSelect.value,
+        verdict: body,
+      });
+    });
+    actionsRow.append(dossierBtn);
+    result.append(actionsRow);
 
     if (body.linaExplanation) {
       lina.textContent = body.linaExplanation;
@@ -498,9 +544,29 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   const genBtn = document.querySelector("#btn-gen-session") as HTMLButtonElement;
   const advisorSelect = document.querySelector("#advisor-id") as HTMLSelectElement;
   const sessionGenerated = document.querySelector("#session-generated") as HTMLElement;
+  const sessionCountdown = document.querySelector("#session-countdown") as HTMLElement;
+  const sessionQr = document.querySelector("#session-qr") as HTMLElement;
   const sessionVerifyForm = document.querySelector("#session-verify-form") as HTMLFormElement;
   const sessionCodeInput = document.querySelector("#session-code-input") as HTMLInputElement;
   const sessionResult = document.querySelector("#session-result") as HTMLElement;
+  let handshakeTimerId: number | null = null;
+
+  function startCountdown(expiresAtIso: string) {
+    if (handshakeTimerId !== null) {
+      window.clearInterval(handshakeTimerId);
+    }
+    const update = () => {
+      const remaining = Math.max(0, Math.ceil((Date.parse(expiresAtIso) - Date.now()) / 1000));
+      sessionCountdown.textContent =
+        remaining > 0 ? `Validade restante: ${remaining}s` : "Código expirado (gere um novo)";
+      if (remaining === 0 && handshakeTimerId !== null) {
+        window.clearInterval(handshakeTimerId);
+        handshakeTimerId = null;
+      }
+    };
+    update();
+    handshakeTimerId = window.setInterval(update, 1000);
+  }
 
   genBtn.addEventListener("click", async () => {
     try {
@@ -516,11 +582,29 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         signature: string;
       };
       sessionCodeInput.value = claim.sessionCode;
-      sessionGenerated.textContent = `Código ativo: ${claim.sessionCode} (${claim.advisorName}) · Expira em ${claim.expiresAt}`;
+      sessionGenerated.textContent = `Código ativo: ${claim.sessionCode} (${claim.advisorName}) · Assinado em EIP-712`;
+      startCountdown(claim.expiresAt);
+
+      const qrUrl = `${window.location.origin}/?session=${encodeURIComponent(claim.sessionCode)}`;
+      const svgText = await QRCode.toString(qrUrl, { type: "svg", margin: 1, width: 170 });
+      const parsedSvg = new DOMParser().parseFromString(svgText, "image/svg+xml").documentElement;
+      parsedSvg.setAttribute("role", "img");
+      parsedSvg.setAttribute("aria-label", `QR Code de sessão ${claim.sessionCode}`);
+      sessionQr.replaceChildren(parsedSvg);
     } catch {
       sessionGenerated.textContent = "Não foi possível conectar à API local para gerar o código.";
     }
   });
+
+  const sessionParam = urlParams.get("session");
+  if (sessionParam) {
+    const handshakeTab = document.querySelector("#tab-handshake");
+    if (handshakeTab instanceof HTMLButtonElement) {
+      handshakeTab.click();
+      sessionCodeInput.value = sessionParam;
+      sessionVerifyForm.requestSubmit();
+    }
+  }
 
   sessionVerifyForm.addEventListener("submit", async (e) => {
     e.preventDefault();

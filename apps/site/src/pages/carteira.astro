@@ -60,7 +60,12 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 </BaseLayout>
 
 <script>
-  import { getApiBase, RISK_LEVEL_LABELS } from "../lib/api";
+  import {
+    downloadEvidenceDossier,
+    getApiBase,
+    reportToWarRoom,
+    RISK_LEVEL_LABELS,
+  } from "../lib/api";
 
   const apiBase = getApiBase();
   const riskLabels = RISK_LEVEL_LABELS;
@@ -93,6 +98,12 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       after: string;
       unlimited: boolean;
     }>;
+    decodedSubCalls?: Array<{
+      decodedFunction: string;
+      spender: string | null;
+      unlimited: boolean;
+    }>;
+    postSignAttackSimulation?: string[];
   }
 
   function renderInspection(res: WalletInspectResponse) {
@@ -133,13 +144,26 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     split.append(rawCard, metaCard);
     resultBox.append(split);
 
+    if (res.decodedSubCalls && res.decodedSubCalls.length > 0) {
+      const subTitle = document.createElement("h3");
+      subTitle.style.marginTop = "1rem";
+      subTitle.textContent = "Chamadas Ocultas Decodificadas no Multicall";
+      resultBox.append(subTitle);
+      const subList = document.createElement("ul");
+      for (const sc of res.decodedSubCalls) {
+        const li = document.createElement("li");
+        li.textContent = `${sc.decodedFunction}${sc.spender ? ` → spender ${sc.spender}` : ""}${sc.unlimited ? " [ILIMITADO ⚠️]" : ""}`;
+        subList.append(li);
+      }
+      resultBox.append(subList);
+    }
+
     const balTitle = document.createElement("h3");
     balTitle.style.marginTop = "1rem";
     balTitle.textContent = "Simulação de Saldo (Antes → Depois)";
     resultBox.append(balTitle);
 
     const balTable = document.createElement("table");
-    balTable.innerHTML = "";
     const thead = document.createElement("thead");
     const hr = document.createElement("tr");
     for (const label of ["Ativo", "Antes", "Depois", "Impacto"]) {
@@ -176,6 +200,20 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       resultBox.append(pList);
     }
 
+    if (res.postSignAttackSimulation && res.postSignAttackSimulation.length > 0) {
+      const simTitle = document.createElement("h3");
+      simTitle.style.marginTop = "1rem";
+      simTitle.textContent = "Simulação Pós-Assinatura (Se Você Confirmar)";
+      resultBox.append(simTitle);
+      const sList = document.createElement("ul");
+      for (const step of res.postSignAttackSimulation) {
+        const li = document.createElement("li");
+        li.textContent = step;
+        sList.append(li);
+      }
+      resultBox.append(sList);
+    }
+
     const rList = document.createElement("ul");
     for (const reason of res.reasons) {
       const li = document.createElement("li");
@@ -183,6 +221,38 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       rList.append(li);
     }
     resultBox.append(rList);
+
+    const actionsRow = document.createElement("div");
+    actionsRow.className = "btn-row";
+    if (res.riskLevel !== "low") {
+      const reportBtn = document.createElement("button");
+      reportBtn.type = "button";
+      reportBtn.className = "btn btn-danger";
+      reportBtn.textContent = "Reportar Contrato à Glina (War Room)";
+      const feedback = document.createElement("span");
+      feedback.className = "note";
+      reportBtn.addEventListener("click", async () => {
+        const out = await reportToWarRoom({
+          sourcePage: "wallet",
+          indicatorKind: res.decodedFunction,
+          indicatorValue: res.spender ?? res.targetContract,
+          summary: res.reasons[0] ?? "Transação suspeita reportada via Firewall Web3",
+        });
+        feedback.textContent = out
+          ? `Alerta enviado ao Mini-SIEM (${out.protocol}). Veja em War Room 30m!`
+          : "Falha ao enviar ao Mini-SIEM.";
+      });
+      actionsRow.append(reportBtn, feedback);
+    }
+    const dossierBtn = document.createElement("button");
+    dossierBtn.type = "button";
+    dossierBtn.className = "btn btn-secondary";
+    dossierBtn.textContent = "Baixar Dossiê Web3 (JSON)";
+    dossierBtn.addEventListener("click", () => {
+      downloadEvidenceDossier("verity-carteira", res);
+    });
+    actionsRow.append(dossierBtn);
+    resultBox.append(actionsRow);
 
     lina.textContent = res.linaSummary;
   }

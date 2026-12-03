@@ -2,15 +2,27 @@
 
 Guia rápido de apresentação usando dados 100% fictícios e nó EVM local determinístico.
 
-1. **T+0 — O Problema em 10 Segundos (`/`)**:
-   - Colar mensagem longa de WhatsApp misturando link oficial com carteira falsa e pressão de urgência (`m30`). Mostrar extração automática e resposta da Lina.
-   - Testar PDF/áudio **100% no navegador** (zero upload): mostrar cálculo SHA-256 + detecção de script embutido `/JavaScript` ou marcador de síntese de voz.
-   - Gerar e validar **Código de Sessão Dinâmico (120s)** para provar identidade de assessor em ligação contra deepfake de voz.
-2. **T+5 — Firewall Web3 Pré-Assinatura (`/carteira`)**:
-   - Comparar depósito legítimo no `MockGlinaVault` (`baixo`) contra `approve(MaxUint256)` e `EIP-712 Permit` para `MockDrainer` (`perigo`). Mostrar diff **Saldo Antes → Depois** e **Permissões Antes → Depois**.
-3. **T+10 — Arena Red Team vs Blue Team (`/laboratorio`)**:
+## Subir o ambiente completo em 1 comando
+
+```bash
+npm run demo:live
+```
+
+Esse comando compila o monorepo, sobe o nó EVM local (`127.0.0.1:8545`), implanta `RegistroOficial.sol` + mocks, publica a versão 1 on-chain, inicia a API NestJS (`127.0.0.1:3000`) e o site Astro (`127.0.0.1:4321`) e valida o smoke test ao vivo.
+
+## Fluxo de 5 Minutos para a Banca
+
+1. **T+0 — O Problema em 10 Segundos (`/`):**
+   - Testar mensagem longa de WhatsApp misturando link oficial com carteira falsa (`WhatsApp Misto`). Mostrar extração automática e resposta da Lina.
+   - Testar PDF adulterado com `/JavaScript` e áudio com marcador de síntese **100% no navegador** (zero upload).
+   - Gerar **Código de Sessão Dinâmico + QR Code SVG (120s)** na aba *Assessor em Ligação* para provar identidade contra deepfake de voz.
+   - Clicar em **"Reportar Tentativa à Glina (War Room)"** ou **"Baixar Dossiê de Evidência (JSON)"**.
+2. **T+1:30 — Firewall Web3 Pré-Assinatura (`/carteira`):**
+   - Comparar depósito legítimo no `MockGlinaVault` (`baixo`) contra `approve(MaxUint256)`, `EIP-712 Permit` e **Multicall oculto** (`multicall` escondendo `approve` ilimitado dentro de um `claimReward`).
+   - Mostrar diff **Saldo Antes → Depois**, **Permissões Antes → Depois** e a **Simulação Pós-Assinatura**.
+3. **T+2:45 — Arena Red Team vs Blue Team (`/laboratorio`):**
    - Mostrar resultados ao vivo de `npm run lab:verify -w @verity/lab`: as 6 falhas exploradas em `lab/vulnerable-app` (`:4001`) e 100% bloqueadas em `lab/hardened-app` (`:4002`), além do teste de carga DDoS com `autocannon`.
-4. **T+15 — War Room dos 30 Minutos + Kill-Switch (`/incidente`)**:
-   - Simular rajada no Mini-SIEM, acompanhar alertas em tempo real e acionar o Kill-Switch (`revoke`) refletindo imediatamente em `POST /verify`.
-5. **T+20 — Protocolo & Benchmark Científico (`/protocolo`)**:
-   - Exibir a matriz de confusão do benchmark de 40 casos (`FPR = 0%`, `Recall = 100%`) e o Bookmarklet multicanal.
+4. **T+3:45 — War Room dos 30 Minutos + Kill-Switch (`/incidente`):**
+   - Mostrar o alerta reportado pelo investidor já aparecendo no **Mini-SIEM**, acionar o **Kill-Switch** (`glina-demo-admin-2026` no modo apresentação) e provar na hora que `POST /verify` rebaixa para `cannot_confirm`.
+5. **T+4:30 — Protocolo, Benchmark & Esteira DevSecOps (`/protocolo` e `.github/workflows/`):**
+   - Exibir a matriz de confusão do benchmark de 40 casos (`FPR = 0%`, `Recall = 100%`), o Bookmarklet dinâmico e os workflows DevSecOps em `.github/workflows/`.

@@ -45,6 +45,12 @@ export const permissionDiffItemSchema = z.strictObject({
   unlimited: z.boolean(),
 });
 
+export const decodedSubCallSchema = z.strictObject({
+  decodedFunction: z.string(),
+  spender: z.string().nullable(),
+  unlimited: z.boolean(),
+});
+
 export const walletInspectResponseSchema = z.strictObject({
   riskLevel: walletRiskLevelSchema,
   decodedFunction: z.string(),
@@ -59,6 +65,8 @@ export const walletInspectResponseSchema = z.strictObject({
   reasons: z.array(z.string()).min(1),
   balancesBeforeAfter: z.array(balanceDiffItemSchema),
   permissionsBeforeAfter: z.array(permissionDiffItemSchema),
+  decodedSubCalls: z.array(decodedSubCallSchema).optional(),
+  postSignAttackSimulation: z.array(z.string()).optional(),
   checkedAt: z.iso.datetime(),
 });
 
@@ -85,6 +93,7 @@ export const ERC20_AND_NFT_ABI = parseAbi([
   "function deposit(uint256 amount)",
   "function withdraw(uint256 amount)",
   "function claimReward(address recipient)",
+  "function multicall(bytes[] data) returns (bytes[] results)",
 ]);
 
 export const MAX_UINT256 = (1n << 256n) - 1n;
@@ -113,6 +122,13 @@ export function formatTokenAmount(raw: bigint, decimals = 6): string {
   return formatUnits(raw, decimals);
 }
 
+export interface DecodedSubCall {
+  decodedFunction: string;
+  spender: string | null;
+  unlimited: boolean;
+  approvedFlag: boolean | null;
+}
+
 export interface StaticDecodeResult {
   decodedFunction: string;
   targetContract: string;
@@ -123,6 +139,7 @@ export interface StaticDecodeResult {
   approvedFlag: boolean | null;
   unknownCalldata: boolean;
   deadlineSeconds: number | null;
+  subCalls: DecodedSubCall[];
 }
 
 export function decodeWalletInput(input: WalletInspectRequest): StaticDecodeResult {
@@ -155,34 +172,72 @@ export function decodeWalletInput(input: WalletInspectRequest): StaticDecodeResu
       approvedFlag: true,
       unknownCalldata: input.primaryType === "UnknownTypedData",
       deadlineSeconds,
+      subCalls: [],
     };
   }
 
   if (input.data === "0x") {
-    const valueWei = BigInt(input.valueWei);
     return {
       decodedFunction: "ETH Native Transfer",
       targetContract: input.to,
       spender: null,
       recipient: input.to,
-      amount: valueWei,
+      amount: BigInt(input.valueWei),
       unlimited: false,
       approvedFlag: null,
       unknownCalldata: false,
       deadlineSeconds: null,
+      subCalls: [],
     };
   }
 
+  return decodeCalldataBytes(input.data as Hex, input.to, 0);
+}
+
+function decodeCalldataBytes(data: Hex, targetContract: string, depth: number): StaticDecodeResult {
   try {
-    const decoded = decodeFunctionData({
-      abi: ERC20_AND_NFT_ABI,
-      data: input.data as Hex,
-    });
+    const decoded = decodeFunctionData({ abi: ERC20_AND_NFT_ABI, data });
+
+    if (decoded.functionName === "multicall" && depth < 3) {
+      const [calls] = decoded.args;
+      const children = calls.map((innerHex) => decodeCalldataBytes(innerHex, targetContract, depth + 1));
+      const flattened: DecodedSubCall[] = children.flatMap((c) =>
+        c.subCalls.length > 0
+          ? c.subCalls
+          : [
+              {
+                decodedFunction: c.decodedFunction,
+                spender: c.spender,
+                unlimited: c.unlimited,
+                approvedFlag: c.approvedFlag,
+              },
+            ],
+      );
+      const riskiest =
+        children.find((c) => c.unlimited && c.spender) ??
+        children.find((c) => c.spender !== null) ??
+        children[0];
+      const names = flattened.map((s) => s.decodedFunction.split("(")[0]).join(", ");
+
+      return {
+        decodedFunction: `multicall(${flattened.length} chamadas: ${names})`,
+        targetContract,
+        spender: riskiest?.spender ?? null,
+        recipient: riskiest?.recipient ?? null,
+        amount: riskiest?.amount ?? null,
+        unlimited: children.some((c) => c.unlimited),
+        approvedFlag: children.some((c) => c.approvedFlag === true) ? true : null,
+        unknownCalldata: children.some((c) => c.unknownCalldata),
+        deadlineSeconds: null,
+        subCalls: flattened,
+      };
+    }
+
     if (decoded.functionName === "approve" || decoded.functionName === "increaseAllowance") {
       const [spender, amount] = decoded.args;
       return {
         decodedFunction: `${decoded.functionName}(address,uint256)`,
-        targetContract: input.to,
+        targetContract,
         spender,
         recipient: null,
         amount,
@@ -190,13 +245,14 @@ export function decodeWalletInput(input: WalletInspectRequest): StaticDecodeResu
         approvedFlag: amount > 0n,
         unknownCalldata: false,
         deadlineSeconds: null,
+        subCalls: [],
       };
     }
     if (decoded.functionName === "transfer") {
       const [recipient, amount] = decoded.args;
       return {
         decodedFunction: "transfer(address,uint256)",
-        targetContract: input.to,
+        targetContract,
         spender: null,
         recipient,
         amount,
@@ -204,13 +260,14 @@ export function decodeWalletInput(input: WalletInspectRequest): StaticDecodeResu
         approvedFlag: null,
         unknownCalldata: false,
         deadlineSeconds: null,
+        subCalls: [],
       };
     }
     if (decoded.functionName === "transferFrom") {
       const [, recipient, amount] = decoded.args;
       return {
         decodedFunction: "transferFrom(address,address,uint256)",
-        targetContract: input.to,
+        targetContract,
         spender: recipient,
         recipient,
         amount,
@@ -218,13 +275,14 @@ export function decodeWalletInput(input: WalletInspectRequest): StaticDecodeResu
         approvedFlag: null,
         unknownCalldata: false,
         deadlineSeconds: null,
+        subCalls: [],
       };
     }
     if (decoded.functionName === "setApprovalForAll") {
       const [operator, approved] = decoded.args;
       return {
         decodedFunction: "setApprovalForAll(address,bool)",
-        targetContract: input.to,
+        targetContract,
         spender: operator,
         recipient: null,
         amount: null,
@@ -232,27 +290,29 @@ export function decodeWalletInput(input: WalletInspectRequest): StaticDecodeResu
         approvedFlag: approved,
         unknownCalldata: false,
         deadlineSeconds: null,
+        subCalls: [],
       };
     }
     if (decoded.functionName === "deposit" || decoded.functionName === "withdraw") {
       const [amount] = decoded.args;
       return {
         decodedFunction: `${decoded.functionName}(uint256)`,
-        targetContract: input.to,
+        targetContract,
         spender: null,
-        recipient: input.to,
+        recipient: targetContract,
         amount,
         unlimited: false,
         approvedFlag: null,
         unknownCalldata: false,
         deadlineSeconds: null,
+        subCalls: [],
       };
     }
     if (decoded.functionName === "claimReward") {
       const [recipient] = decoded.args;
       return {
         decodedFunction: "claimReward(address)",
-        targetContract: input.to,
+        targetContract,
         spender: null,
         recipient,
         amount: 0n,
@@ -260,6 +320,7 @@ export function decodeWalletInput(input: WalletInspectRequest): StaticDecodeResu
         approvedFlag: null,
         unknownCalldata: false,
         deadlineSeconds: null,
+        subCalls: [],
       };
     }
   } catch {
@@ -267,14 +328,15 @@ export function decodeWalletInput(input: WalletInspectRequest): StaticDecodeResu
   }
 
   return {
-    decodedFunction: `Seleção desconhecida (${input.data.slice(0, 10)})`,
-    targetContract: input.to,
+    decodedFunction: `Seleção desconhecida (${data.slice(0, 10)})`,
+    targetContract,
     spender: null,
-    recipient: input.to,
+    recipient: null,
     amount: null,
     unlimited: false,
     approvedFlag: null,
     unknownCalldata: true,
     deadlineSeconds: null,
+    subCalls: [],
   };
 }

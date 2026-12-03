@@ -12,10 +12,12 @@
   },
   "dependencies": {
     "@verity/shared": "0.1.0",
-    "astro": "7.4.13"
+    "astro": "7.4.13",
+    "qrcode": "1.5.4"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
+    "@types/qrcode": "1.5.6",
     "typescript": "6.0.3"
   }
 }

@@ -144,8 +144,13 @@ export class ChainGatewayService {
   }
 
   private loadLocalDeployment(): LocalDeploymentAddresses {
-    const localFile = resolve(import.meta.dirname, "../../../contracts/.local-deployment.json");
-    if (!existsSync(localFile)) return {};
+    const candidates = [
+      resolve(import.meta.dirname, "../../../../contracts/.local-deployment.json"),
+      resolve(process.cwd(), "../../contracts/.local-deployment.json"),
+      resolve(process.cwd(), "contracts/.local-deployment.json"),
+    ];
+    const localFile = candidates.find((p) => existsSync(p));
+    if (!localFile) return {};
     try {
       const parsed = JSON.parse(readFileSync(localFile, "utf8")) as Record<string, unknown>;
       const validAddr = (v: unknown): Address | undefined =>

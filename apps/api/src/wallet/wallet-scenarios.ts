@@ -130,4 +130,37 @@ export const DEMO_WALLET_SCENARIOS: readonly WalletScenario[] = [
       chainId: 31337,
     },
   },
+  {
+    id: "scam_multicall_hidden_approve",
+    title: "Multicall oculto (parece claim, esconde approve ilimitado)",
+    category: "malicioso",
+    expectedRisk: "danger",
+    description: "Agrupa claimReward inocente com approve(MaxUint256) escondido dentro do lote.",
+    request: {
+      mode: "transaction",
+      scenarioId: "scam_multicall_hidden_approve",
+      from: DEMO_INVESTOR_WALLET,
+      to: DEMO_GLINA_TOKEN,
+      valueWei: "0",
+      data: encodeFunctionData({
+        abi: ERC20_AND_NFT_ABI,
+        functionName: "multicall",
+        args: [
+          [
+            encodeFunctionData({
+              abi: ERC20_AND_NFT_ABI,
+              functionName: "claimReward",
+              args: [DEMO_INVESTOR_WALLET],
+            }),
+            encodeFunctionData({
+              abi: ERC20_AND_NFT_ABI,
+              functionName: "approve",
+              args: [DEMO_DRAINER_CONTRACT, MAX_UINT256],
+            }),
+          ],
+        ],
+      }),
+      chainId: 31337,
+    },
+  },
 ];

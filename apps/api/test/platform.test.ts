@@ -55,21 +55,31 @@ describe("Seals, Wallet Firewall, Benchmark, SIEM & Admin Kill-Switch", () => {
     expect(verifyArtBad.body.status).toBe("not_recognized");
   });
 
-  it("inspects all 6 wallet firewall scenarios accurately without false positives", async () => {
+  it("inspects all 7 wallet firewall scenarios accurately without false positives", async () => {
     const handle = await testApp();
     handles.push(handle);
 
     const scenariosRes = await request(handle.app).get("/wallet/scenarios");
     expect(scenariosRes.status).toBe(200);
-    expect(scenariosRes.body.scenarios).toHaveLength(6);
+    expect(scenariosRes.body.scenarios).toHaveLength(7);
 
     for (const scenario of scenariosRes.body.scenarios) {
       const res = await request(handle.app).post("/wallet/inspect").send(scenario.request);
       expect(res.status).toBe(200);
       expect(res.body.riskLevel).toBe(scenario.expectedRisk);
       expect(res.body.balancesBeforeAfter.length).toBeGreaterThan(0);
+      expect(res.body.postSignAttackSimulation.length).toBeGreaterThan(0);
       expect(res.body.linaSummary.length).toBeGreaterThan(10);
     }
+
+    const reportRes = await request(handle.app).post("/siem/report").send({
+      sourcePage: "wallet",
+      indicatorKind: "multicall_drainer",
+      indicatorValue: "0x9999999999999999999999999999999999999999",
+      summary: "Tentativa de aprovação oculta via multicall reportada pelo investidor.",
+    });
+    expect(reportRes.status).toBe(201);
+    expect(reportRes.body.protocol).toMatch(/^REP-/);
   });
 
   it("passes the 40-case anti-phishing benchmark gate (FPR <= 5%, Recall >= 90%)", async () => {
