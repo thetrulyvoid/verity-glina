@@ -1,4 +1,4 @@
-name: ci
+name: devsecops-ci
 
 on:
   push:
@@ -8,7 +8,8 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  quality-and-build:
+    name: Quality, Tests & Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -32,8 +33,82 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Test
+      - name: Test All Workspaces
         run: npm test
 
-      - name: Build
+      - name: Build All Packages
         run: npm run build
+
+  anti-phishing-and-invariants:
+    name: Anti-Phishing FPR Gate & Security Invariants
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build @verity/shared
+        run: npm run build -w @verity/shared
+
+      - name: Run EIP-712 Registry, FPR Benchmark & Security Invariants
+        run: npm run ci:gates
+
+      - name: Production Dependency Audit (Advisory)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+
+  red-vs-blue-lab:
+    name: Red Team vs Blue Team Lab + DDoS Resilience
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Build tools for native modules
+        run: sudo apt-get update && sudo apt-get install -y python3 make g++
+
+      - name: Install
+        run: npm ci
+
+      - name: Run 6 Exploits + DDoS Load Test
+        run: npm run lab:verify -w @verity/lab
+
+      - name: Publish Lab Matrix to Job Summary
+        run: node scripts/ci-security-gates.mjs lab-summary
+
+      - name: Upload Lab Evidence Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: verity-lab-evidence
+          path: |
+            docs/relatorio-laboratorio.md
+            apps/api/data/lab-report.json
+          retention-days: 14
+
+  docker-compose-validate:
+    name: Validate Lab Docker Isolation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Compose & Localhost Bindings
+        run: |
+          docker compose -f lab/docker-compose.yml config --quiet
+          grep -q "127.0.0.1:4001:4001" lab/docker-compose.yml
+          grep -q "127.0.0.1:4002:4002" lab/docker-compose.yml
+          grep -q "127.0.0.1:3000:3000" lab/docker-compose.yml

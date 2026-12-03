@@ -20,7 +20,8 @@
     "lint": "eslint .",
     "typecheck": "npm run build -w @verity/shared && npm run typecheck --workspaces --if-present",
     "build": "npm run build -w @verity/shared && npm run build -w @verity/api && npm run build -w @verity/site",
-    "demo:check": "npm run lint && npm run typecheck && npm test && npm run build && npm run lab:verify -w @verity/lab",
+    "demo:check": "npm run lint && npm run typecheck && npm test && npm run build && npm run lab:verify -w @verity/lab && npm run ci:gates",
+    "ci:gates": "node scripts/ci-security-gates.mjs all",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
