@@ -1,4 +1,4 @@
-# Roteiro de Demonstração para a Banca (Verity Glina)
+# Roteiro de Demonstração para a Banca (Verity4Glina)
 
 Guia rápido de apresentação usando dados 100% fictícios e nó EVM local determinístico.
 

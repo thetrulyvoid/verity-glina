@@ -1,4 +1,4 @@
-# Verity Glina
+# Verity4Glina
 
 **Plataforma de Defesa Anti-Golpe, Firewall Web3 Pré-Assinatura e Laboratório Red Team vs Blue Team.**
 
@@ -15,7 +15,7 @@ Golpes modernos no mercado financeiro e Web3 atacam **três frentes simultâneas
 2. **Assinaturas Maliciosas (Wallet Drainers)**: sites clonados induzem a assinatura de `approve` ilimitado, `setApprovalForAll`, `Permit` (EIP-2612) ou `Permit2`. A carteira exibe bytes técnicos sem explicar em português o que sairá da conta.
 3. **O Elo Fraco Fora da Blockchain**: a blockchain é imutável, mas o sistema comum que a atualiza (login, painel admin, upload de documentos, banco SQLite, API) pode ser invadido via SQLi, XSS, senhas fracas, segredos vazados, falhas de autorização ou derrubado por DDoS — fazendo o próprio sistema publicar dados falsos na rede.
 
-### Como o Verity Glina resolve as 3 frentes de ponta a ponta
+### Como o Verity4Glina resolve as 3 frentes de ponta a ponta
 
 As regras formais estão em [`docs/protocolo.md`](docs/protocolo.md) e na página `/protocolo`. O contrato `RegistroOficial.sol` separa administrador, quem assina a lista (`SIGNER_ROLE`) e quem publica o hash on-chain (`PUBLISHER_ROLE`), guardando versão, hash, validade e assinante enquanto a lista assinada fica fora da cadeia.
 
@@ -274,7 +274,7 @@ Este plano foi desenhado para ser executado de forma **incremental, verificável
    - **`/incidente` (War Room dos 30 Minutos + Mini-SIEM)**:
      - Feed ao vivo de eventos/alertas do Mini-SIEM, cronômetro operacional `00:00 → 30:00`, checklist acionável por etapa e botão de **Simular Ataque / Acionar Kill-Switch On-Chain** (com confirmação explícita).
    - **`/protocolo` (Cadeia de Confiança, Benchmark & Widget Multicanal)**:
-     - Diagrama do protocolo de verificação, **Painel de Benchmark Anti-Phishing ao Vivo** (matriz de confusão, precisão, recall e taxa de falsos positivos rodando no dataset), e **Bookmarklet instalável** ("Arraste para a barra de favoritos: Verificar com Verity Glina").
+     - Diagrama do protocolo de verificação, **Painel de Benchmark Anti-Phishing ao Vivo** (matriz de confusão, precisão, recall e taxa de falsos positivos rodando no dataset), e **Bookmarklet instalável** ("Arraste para a barra de favoritos: Verificar com Verity4Glina").
 
 **Quality Gates da Fase 7:**
 - `npm run build -w @verity/site` verde sem warnings de acessibilidade/TypeScript.
@@ -294,7 +294,7 @@ Este plano foi desenhado para ser executado de forma **incremental, verificável
 
 ## 5. Matriz de Cobertura do Desafio 10
 
-| Requisito do Enunciado | Nível | Onde está no Verity Glina | Prova / Gate |
+| Requisito do Enunciado | Nível | Onde está no Verity4Glina | Prova / Gate |
 | --- | --- | --- | --- |
 | Protocolo de verificação (selo, código de sessão, "isto é oficial?") | Fácil | `docs/protocolo.md`, `SealsModule`, `/` | Testes EIP-712 + Handshake |
 | Roteiro de resposta da empresa nos primeiros 30 min de um golpe | Fácil | `docs/roteiro-30min.md`, `IncidentModule`, `/incidente` | Teste e2e War Room + Kill-Switch |
@@ -323,7 +323,7 @@ Qualquer agente de IA trabalhando neste repositório **deve obedecer estritament
 
 ---
 
-## 7. Como Rodar (Estado Atual — Fase 1)
+## 7. Como Rodar
 
 Requisitos: Node.js 24, npm 11, Docker (para o laboratório).
 
@@ -334,8 +334,9 @@ npm run dev:api
 npm run dev:site
 ```
 
-- API: `http://127.0.0.1:3000`
+- API NestJS: `http://127.0.0.1:3000`
 - Site: `http://127.0.0.1:4321`
+- Operador, na página de incidente: usuário `operador.glina` e senha `senha-ficticia-local` do `.env.example`. A senha não entra no log. Sem essas variáveis, `/admin` responde desligado.
 
 Contratos e publicação local (`contracts/`):
 

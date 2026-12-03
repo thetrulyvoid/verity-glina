@@ -7,20 +7,22 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   title="Carteira Web3 · Firewall Pré-Assinatura"
   description="Decodifique transações EVM e assinaturas EIP-712 Permit antes de assinar, com simulação de saldo e permissões e explicação da Lina."
 >
-  <h1>Firewall Web3 Pré-Assinatura</h1>
-  <p class="lead">
-    Carteiras exibem hexadecimais técnicos demais. Aqui decodificamos a chamada, simulamos o antes e
-    depois de saldos e permissões, e traduzimos o impacto em português antes de você assinar.
-  </p>
+  <header class="page-hero">
+    <p class="eyebrow">Antes de assinar</p>
+    <h1>O que essa transação faz?</h1>
+    <p class="lead">
+      A carteira mostra códigos. Aqui você vê, em português, o que muda no saldo e nas permissões.
+    </p>
+  </header>
 
   <section class="panel">
-    <h2>Cenários Fictícios Prontos (3 Legítimos vs 3 Drainers)</h2>
-    <p class="note">Clique em qualquer cenário para executar a inspeção pré-assinatura ao vivo.</p>
-    <div id="scenario-buttons" class="btn-row"></div>
+    <h2>Escolha um exemplo</h2>
+    <p class="note">Três casos comuns e três pedidos que esvaziam a conta. Toque para ver a tradução.</p>
+    <div id="scenario-buttons" class="scenario-grid"></div>
   </section>
 
   <section class="panel">
-    <h2>Inspeção Customizada (Calldata ou EIP-712)</h2>
+    <h2>Ou cole uma transação</h2>
     <form id="wallet-form">
       <div class="grid-2">
         <div class="field">
@@ -284,8 +286,12 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       for (const s of data.scenarios) {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = s.category === "malicioso" ? "btn btn-danger" : "btn";
-        btn.textContent = `${s.category === "malicioso" ? "⚠️ " : "✅ "}${s.title}`;
+        btn.className = s.category === "malicioso" ? "scenario-card is-risk" : "scenario-card";
+        const kicker = document.createElement("span");
+        kicker.textContent = s.category === "malicioso" ? "Pedido perigoso" : "Uso comum";
+        const title = document.createElement("strong");
+        title.textContent = s.title;
+        btn.append(kicker, title);
         btn.addEventListener("click", () => {
           if (s.request.mode === "transaction") {
             toInput.value = String(s.request.to ?? "");

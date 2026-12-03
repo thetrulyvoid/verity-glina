@@ -86,5 +86,20 @@ export function openDatabase(databasePath: string): Database.Database {
       created_at TEXT NOT NULL
     );
   `);
+  ensureColumn(db, "registry_snapshots", "revoked", "revoked INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "registry_snapshots", "revoke_reason", "revoke_reason TEXT");
   return db;
+}
+
+function ensureColumn(
+  db: Database.Database,
+  table: string,
+  column: string,
+  definition: string,
+): void {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (columns.some((item) => item.name === column)) {
+    return;
+  }
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
 }

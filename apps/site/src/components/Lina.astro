@@ -7,9 +7,12 @@ const { text } = Astro.props;
 ---
 
 <aside class="lina" aria-label="Lina, assistente educativa">
-  <div class="lina-header">
-    <h2>Lina · Assistente Educativa</h2>
-    <span class="badge-pill" data-tone="info">Explicação educativa · Não recomenda investimento</span>
+  <div class="lina-avatar" aria-hidden="true">L</div>
+  <div>
+    <div class="lina-header">
+      <h2>Lina</h2>
+      <span class="badge-pill" data-tone="info">Explicação educativa · Não recomenda investimento</span>
+    </div>
+    <p id="lina-text">{text}</p>
   </div>
-  <p id="lina-text">{text}</p>
 </aside>

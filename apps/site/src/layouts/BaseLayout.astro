@@ -7,13 +7,33 @@ interface Props {
 }
 
 const { title, description } = Astro.props;
-const path = Astro.url.pathname;
+const path = Astro.url.pathname.length > 1 ? Astro.url.pathname.replace(/\/$/, "") : "/";
 const links = [
-  { href: "/", label: "Isto é oficial?" },
-  { href: "/carteira", label: "Carteira Web3" },
-  { href: "/laboratorio", label: "Laboratório Red vs Blue" },
-  { href: "/incidente", label: "War Room 30m" },
-  { href: "/protocolo", label: "Protocolo & Benchmark" },
+  {
+    href: "/",
+    label: "Conferir",
+    d: "M11 4a7 7 0 1 0 4.4 12.45L20 21l1.4-1.4-4.55-4.6A7 7 0 0 0 11 4Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z",
+  },
+  {
+    href: "/carteira",
+    label: "Carteira",
+    d: "M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5V9h-6.2A2.8 2.8 0 0 0 11 11.8v.4A2.8 2.8 0 0 0 13.8 15H20v1.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-9Zm16 3.5v2h-6.2a1.2 1.2 0 0 1 0-2.4H20Z",
+  },
+  {
+    href: "/laboratorio",
+    label: "Laboratório",
+    d: "M12 3 5 6.2v5.1c0 4.2 2.9 7.2 7 8.7 4.1-1.5 7-4.5 7-8.7V6.2L12 3Zm0 2.2 5 2.3v3.8c0 3.1-2 5.4-5 6.6-3-1.2-5-3.5-5-6.6V7.5l5-2.3Z",
+  },
+  {
+    href: "/incidente",
+    label: "Incidente",
+    d: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm1 4v4.2l3 1.8-1 1.6-4-2.4V8h2Z",
+  },
+  {
+    href: "/protocolo",
+    label: "Protocolo",
+    d: "M7 3.5h7.2L19 8.2V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 20V5A1.5 1.5 0 0 1 7.5 3.5H7Zm6 1.6V9h3.8L13 5.1ZM8.5 12h7v1.6h-7V12Zm0 3.2h7v1.6h-7v-1.6Z",
+  },
 ];
 ---
 
@@ -22,34 +42,43 @@ const links = [
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
+    <meta name="theme-color" content="#0b5c3b" />
     <meta name="robots" content="noindex" />
-    <title>{title} · Verity Glina</title>
+    <title>{title} · Verity4Glina</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body>
     <a class="skip" href="#conteudo">Ir para o conteúdo</a>
     <header class="site-header">
-      <div class="shell">
-        <div class="header-top">
-          <div class="brand-wrap">
-            <p class="brand">Verity Glina</p>
-            <span class="badge-pill" data-tone="info">Centro de Defesa · Desafio 10</span>
-          </div>
-          <span id="api-health-pill" class="badge-pill" data-tone="info">API: verificando…</span>
-        </div>
-        <nav aria-label="Principal">
+      <div class="shell header-bar">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M5 12.5 9.2 17 19 7" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </span>
+          <span class="brand-name">Verity4Glina</span>
+        </a>
+        <nav class="site-nav" aria-label="Principal">
           <ul class="nav-list">
             {
               links.map((link) => (
                 <li>
                   <a href={link.href} aria-current={path === link.href ? "page" : undefined}>
-                    {link.label}
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path fill="currentColor" d={link.d} />
+                    </svg>
+                    <span>{link.label}</span>
                   </a>
                 </li>
               ))
             }
           </ul>
         </nav>
+        <p id="api-health-pill" class="status-pill" data-tone="info" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="status-label">Verificando</span>
+        </p>
       </div>
     </header>
     <main id="conteudo" class="shell">
@@ -58,8 +87,8 @@ const links = [
     <footer class="site-footer">
       <div class="shell">
         <p>
-          Cenário e dados 100% fictícios (Hacklab Glina 2026). Não use em produção. A Lina explica e
-          ensina; ela nunca recomenda investimento.
+          Cenário e dados fictícios, Hacklab Glina 2026. A Lina explica o que o registro mostrou.
+          Ela não recomenda investimento.
         </p>
       </div>
     </footer>
@@ -67,18 +96,19 @@ const links = [
       import { getApiBase } from "../lib/api";
 
       const pill = document.querySelector("#api-health-pill");
+      const label = pill?.querySelector(".status-label");
       const apiBase = getApiBase();
 
-      if (pill instanceof HTMLElement) {
+      if (pill instanceof HTMLElement && label) {
         fetch(`${apiBase}/health`)
           .then((res) => {
             if (!res.ok) throw new Error("down");
             pill.dataset.tone = "ok";
-            pill.textContent = "API NestJS: ativa";
+            label.textContent = "No ar";
           })
           .catch(() => {
             pill.dataset.tone = "warning";
-            pill.textContent = "API NestJS: offline (127.0.0.1:3000)";
+            label.textContent = "Sem conexão";
           });
       }
     </script>

@@ -1,4 +1,4 @@
-# Matriz de Ameaças — Verity Glina
+# Matriz de Ameaças — Verity4Glina
 
 Cenário fictício (Hacklab Glina 2026 — Desafio 10). Todas as ameaças estão mapeadas para controles implementados e testes automatizados.
 

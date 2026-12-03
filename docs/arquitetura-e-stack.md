@@ -1,6 +1,6 @@
-# Decisões de Arquitetura e Stack — Verity Glina
+# Decisões de Arquitetura e Stack — Verity4Glina
 
-Este documento registra as decisões arquiteturais do **Verity Glina** (Hacklab Glina 2026 — Desafio 10), os trade-offs analisados e o motivo de cada escolha técnica para garantir **segurança por construção, testabilidade determinística e manutenibilidade**.
+Este documento registra as decisões arquiteturais do **Verity4Glina** (Hacklab Glina 2026 — Desafio 10), os trade-offs analisados e o motivo de cada escolha técnica para garantir **segurança por construção, testabilidade determinística e manutenibilidade**.
 
 ---
 

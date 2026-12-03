@@ -7,11 +7,19 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   title="Isto é oficial?"
   description="Confira em 10 segundos se um link, mensagem, carteira, PDF, áudio ou assessor em ligação é oficial da Glina."
 >
-  <h1>Isto é oficial? — Verificação em 10 segundos</h1>
-  <p class="lead">
-    Confira canais, links, carteiras, mensagens de WhatsApp, PDFs/áudios (100% no seu navegador) e
-    assessores em ligação contra o Registro Oficial assinado em EIP-712.
-  </p>
+  <header class="page-hero">
+    <p class="eyebrow">Verificação em 10 segundos</p>
+    <h1>Isto é oficial?</h1>
+    <p class="lead">
+      Cole o link, a mensagem ou a carteira. A resposta usa o registro assinado: reconhecido, não
+      reconhecido ou não dá para confirmar.
+    </p>
+    <ol class="steps">
+      <li><span class="step-n">1</span> Cole o que você recebeu</li>
+      <li><span class="step-n">2</span> Veja o que o registro diz</li>
+      <li><span class="step-n">3</span> Leia a explicação da Lina</li>
+    </ol>
+  </header>
 
   <div class="tabs" role="tablist" aria-label="Modos de verificação">
     <button
@@ -21,8 +29,9 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       id="tab-verify"
       aria-selected="true"
       aria-controls="panel-verify"
+      aria-label="Conferir mensagem, link ou carteira"
     >
-      Link / Carteira / Mensagem
+      Mensagem
     </button>
     <button
       class="tab-btn"
@@ -31,8 +40,9 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       id="tab-forensics"
       aria-selected="false"
       aria-controls="panel-forensics"
+      aria-label="Conferir PDF ou áudio no seu navegador"
     >
-      PDF ou Áudio (Zero Upload)
+      PDF e áudio
     </button>
     <button
       class="tab-btn"
@@ -41,8 +51,9 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       id="tab-handshake"
       aria-selected="false"
       aria-controls="panel-handshake"
+      aria-label="Validar o assessor durante a ligação"
     >
-      Assessor em Ligação (Anti-Deepfake)
+      Ligação
     </button>
     <button
       class="tab-btn"
@@ -51,8 +62,9 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       id="tab-communiques"
       aria-selected="false"
       aria-controls="panel-communiques"
+      aria-label="Conferir um comunicado assinado"
     >
-      Comunicados Assinados
+      Comunicado
     </button>
   </div>
 
@@ -130,7 +142,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     class="panel"
     hidden
   >
-    <h2>Auditoria Forense de PDF e Áudio (100% no Navegador)</h2>
+    <h2>PDF e áudio, sem enviar o arquivo</h2>
     <p class="note">
       Privacidade total: o arquivo <strong>nunca sai do seu dispositivo</strong>. Calculamos o
       <code>SHA-256</code> via Web Crypto API, inspecionamos metadados, scripts embutidos e blocos
@@ -163,7 +175,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     class="panel"
     hidden
   >
-    <h2>Handshake Anti-Deepfake — Valide Quem Está na Ligação</h2>
+    <h2>Quem está do outro lado da ligação?</h2>
     <p class="note">
       Áudios e vozes podem ser clonados por IA. Peça ao assessor da Glina um
       <strong>Código de Sessão Dinâmico</strong> (válido por 120 segundos e assinado em EIP-712) e

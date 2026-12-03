@@ -1,7 +1,13 @@
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Hex } from "viem";
 import { createApp } from "./app.js";
 import { createLogger } from "./logger.js";
+
+const envPath = resolve(import.meta.dirname, "../../../.env");
+if (existsSync(envPath)) {
+  process.loadEnvFile(envPath);
+}
 
 const logger = createLogger();
 const port = Number(process.env.API_PORT ?? "3000");
@@ -29,7 +35,9 @@ const adminOperators =
     : undefined;
 const chainRpcUrl = process.env.CHAIN_RPC_URL?.trim() || undefined;
 const registryContractAddress = process.env.REGISTRY_CONTRACT_ADDRESS?.trim() || undefined;
-const demoSignerKey = (process.env.DEMO_SIGNER_KEY?.trim() as Hex | undefined) || undefined;
+const demoSignerKey = readSignerKey(
+  process.env.DEMO_SIGNER_KEY?.trim() || process.env.SIGNER_PRIVATE_KEY?.trim(),
+);
 const linaLlmEnabled = process.env.LINA_LLM_ENABLED === "true";
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -51,4 +59,17 @@ const { nestApp } = await createApp({
 });
 
 await nestApp.listen(port, host);
-logger.log("info", "listening", { host, port, framework: "nestjs" });
+logger.log("info", "listening", {
+  host,
+  port,
+  framework: "nestjs",
+  operator: adminOperators ? "configured" : "disabled",
+  chain: chainRpcUrl && registryContractAddress ? "rpc" : "local",
+});
+
+function readSignerKey(value: string | undefined): Hex | undefined {
+  if (!value || !/^0x[0-9a-fA-F]{64}$/.test(value)) {
+    return undefined;
+  }
+  return value as Hex;
+}

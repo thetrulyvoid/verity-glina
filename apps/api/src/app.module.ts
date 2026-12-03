@@ -1,5 +1,5 @@
-import { Module, type DynamicModule } from "@nestjs/common";
-import { APP_FILTER, APP_GUARD } from "@nestjs/core";
+import { Module, type DynamicModule, type Provider } from "@nestjs/common";
+import { APP_FILTER, APP_GUARD, Reflector } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import type Database from "better-sqlite3";
 import { AdminModule } from "./admin/admin.module.js";
@@ -47,9 +47,19 @@ export class AppModule {
         AdminModule,
       ],
       providers: [
+        ...throttlerReflectorProvider(),
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: APP_FILTER, useClass: HttpErrorFilter },
       ],
     };
   }
+}
+
+function throttlerReflectorProvider(): Provider[] {
+  const params = Reflect.getMetadata("design:paramtypes", ThrottlerGuard) as unknown[] | undefined;
+  const token = params?.[2];
+  if (typeof token !== "function" || token === Reflector) {
+    return [];
+  }
+  return [{ provide: token, useClass: token as new () => object }];
 }

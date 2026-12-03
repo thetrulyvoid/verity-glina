@@ -7,11 +7,14 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   title="Protocolo, Benchmark & Widget"
   description="Papéis SIGNER_ROLE e PUBLISHER_ROLE, duas revogações, benchmark anti-phishing e bookmarklet multicanal."
 >
-  <h1>Protocolo, Benchmark & Bookmarklet</h1>
-  <p class="lead">
-    A lista de canais fica fora da cadeia e vai assinada. O contrato guarda o hash dessa lista, a
-    validade em segundos e quem assinou.
-  </p>
+  <header class="page-hero">
+    <p class="eyebrow">Como a confiança funciona</p>
+    <h1>O registro oficial</h1>
+    <p class="lead">
+      A lista de canais fica assinada fora da rede. O contrato guarda o hash, a validade e quem
+      assinou.
+    </p>
+  </header>
 
   <div class="grid-3">
     <section class="panel">
@@ -78,7 +81,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     <h2>Widget / Bookmarklet Multicanal (Verificação de Qualquer Página)</h2>
     <p class="note">
       Arraste o botão abaixo para a barra de favoritos do navegador. Em qualquer site ou seleção de
-      texto, clique nele para abrir o Verity Glina já conferindo o endereço ou texto selecionado:
+      texto, clique nele para abrir o Verity4Glina já conferindo o endereço ou texto selecionado:
     </p>
     <p>
       <a
@@ -86,7 +89,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         class="btn"
         href="javascript:(()=>{const q=encodeURIComponent(window.getSelection()?.toString().trim()||location.href);window.open('http://127.0.0.1:4321/?q='+q,'_blank');})();"
       >
-        Verificar com Verity Glina
+        Verificar com Verity4Glina
       </a>
     </p>
   </section>

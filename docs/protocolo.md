@@ -1,4 +1,4 @@
-# Protocolo de Verificação e Selos Oficiais — Verity Glina
+# Protocolo de Verificação e Selos Oficiais — Verity4Glina
 
 Cenário fictício (Hacklab Glina 2026 — Desafio 10). O objetivo deste protocolo é permitir que qualquer investidor verifique **em até 10 segundos** se uma mensagem, link, carteira, documento PDF, áudio ou assessor em ligação pertence à Glina.
 

@@ -119,8 +119,10 @@ export class RegistryService implements OnModuleInit {
           JSON.stringify(parsed),
           (this.options.now ?? (() => new Date()))().toISOString(),
         );
-    } catch {
-      this.logger.log("error", "sample_registry_invalid");
+    } catch (err) {
+      this.logger.log("error", "sample_registry_invalid", {
+        reason: err instanceof Error ? err.name : "unknown",
+      });
       this.registry = null;
       this.index = undefined;
       this.registryHash = null;
