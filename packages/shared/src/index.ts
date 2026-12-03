@@ -1,6 +1,25 @@
-export { canonicalize, hashCanonical, hashRegistry, signingPayload } from "./canonical.js";
 export {
+  canonicalize,
+  hashCanonical,
+  hashRegistry,
+  signingPayload,
+  type RegistryPayload,
+} from "./canonical.js";
+export {
+  assessCommitment,
+  entryMayBeOfficial,
+  PUBLISHER_ROLE,
+  recoverRegistrySigner,
+  SIGNER_ROLE,
+  signRegistry,
+  validUntilUnix,
+  type CommitmentVerdict,
+  type OnChainVersion,
+} from "./protocol.js";
+export {
+  readRegistryPayload,
   registryEntrySchema,
+  registryPayloadSchema,
   signedRegistrySchema,
   verifyRequestSchema,
   type RegistryEntry,

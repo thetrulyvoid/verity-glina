@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { signedRegistrySchema, verifyRequestSchema } from "./registry.js";
+import {
+  readRegistryPayload,
+  registryPayloadSchema,
+  signedRegistrySchema,
+  verifyRequestSchema,
+} from "./registry.js";
 import { verifyResponseSchema } from "./response.js";
 
 const signature = `0x${"11".repeat(65)}`;
@@ -41,6 +46,14 @@ describe("signedRegistrySchema", () => {
     });
     expect(signedRegistrySchema.safeParse(broken).success).toBe(false);
     expect(signedRegistrySchema.safeParse(registry({ signature: "0xabc" })).success).toBe(false);
+  });
+
+  it("reads the list with or without a signature", () => {
+    const signed = registry();
+    const { signature: _signature, ...payload } = signed;
+    expect(readRegistryPayload(signed)).toEqual(payload);
+    expect(readRegistryPayload(payload)).toEqual(payload);
+    expect(registryPayloadSchema.safeParse({ ...payload, extra: true }).success).toBe(false);
   });
 });
 

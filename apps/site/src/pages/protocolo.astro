@@ -5,26 +5,36 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 
 <BaseLayout
   title="Protocolo"
-  description="Esboço do registro oficial assinado: versão, validade, hash e revogação."
+  description="Quem assina a lista oficial fictícia, o que vai para a cadeia e como a revogação funciona."
 >
   <h1>Protocolo</h1>
   <p class="lead">
-    O registro oficial fictício lista canais, domínios e carteiras. O contrato na testnet guarda o
-    hash, a versão e a validade. A lista em si fica fora da cadeia.
+    A lista de canais fica fora da cadeia e vai assinada. O contrato guarda o hash dessa lista, a
+    validade e quem assinou.
   </p>
   <section class="panel">
-    <h2>O que é assinado</h2>
-    <p>Versão, datas, entradas, status e o endereço de quem assina. A assinatura fica de fora do hash.</p>
+    <h2>Quem assina</h2>
+    <p>
+      Uma conta com o papel de assinatura assina a lista. Outra, com o papel de publicação, grava o
+      hash no contrato e só pode apontar um assinante autorizado. A conta administradora pode ter
+      os dois papéis. Cada ação exige o papel correspondente.
+    </p>
   </section>
   <section class="panel">
-    <h2>Publicação</h2>
-    <p>Quem tem o papel de publicação envia a versão, o hash e a validade para o contrato.</p>
+    <h2>O que vai para a cadeia</h2>
+    <p>
+      Versão, hash, validade em segundos e o endereço de quem assinou. O hash não inclui a
+      assinatura. A lista em si, com domínios, carteiras e canais, permanece fora da cadeia.
+    </p>
   </section>
   <section class="panel">
-    <h2>Revogação</h2>
-    <p>Uma versão publicada pode ser revogada com um motivo curto. O histórico permanece legível.</p>
+    <h2>Duas revogações</h2>
+    <p>
+      Uma entrada revogada tira um canal da lista. O resto daquela versão continua valendo. Uma
+      versão revogada no contrato retira a lista inteira, inclusive as entradas que estavam ativas.
+    </p>
   </section>
   <Lina
-    text="O protocolo diz o que está na lista e até quando. Ele não escolhe um investimento por você."
+    text="Uma entrada revogada é um canal que saiu da lista. Uma versão revogada é a lista inteira que deixou de valer. Nenhuma das duas escolhe um investimento por você."
   />
 </BaseLayout>

@@ -5,8 +5,12 @@
   "type": "module",
   "scripts": {
     "compile": "hardhat compile",
+    "pretest": "npm run build -w @verity/shared && npm run build -w @verity/api",
     "test": "hardhat test",
+    "pretypecheck": "npm run build -w @verity/shared && npm run build -w @verity/api",
     "typecheck": "hardhat compile && tsc -p tsconfig.json --noEmit",
+    "prepublish:local": "npm run build -w @verity/shared && npm run build -w @verity/api",
+    "publish:local": "hardhat run scripts/publish-local.ts",
     "deploy:sepolia": "hardhat run scripts/deploy-sepolia.ts --network sepolia"
   },
   "dependencies": {
@@ -24,6 +28,8 @@
     "@nomicfoundation/hardhat-viem-assertions": "3.1.5",
     "@nomicfoundation/ignition-core": "3.1.12",
     "@types/node": "24.19.4",
+    "@verity/api": "0.1.0",
+    "@verity/shared": "0.1.0",
     "dotenv": "18.0.10",
     "hardhat": "3.23.0",
     "typescript": "6.0.3",

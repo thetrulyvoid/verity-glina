@@ -1,5 +1,7 @@
 import { keccak256, toBytes, type Hex } from "viem";
-import type { SignedRegistry } from "./registry.js";
+import type { RegistryPayload } from "./registry.js";
+
+export type { RegistryPayload };
 
 export function canonicalize(value: unknown): string {
   return JSON.stringify(normalize(value));
@@ -9,7 +11,7 @@ export function hashCanonical(value: unknown): Hex {
   return keccak256(toBytes(canonicalize(value)));
 }
 
-export function signingPayload(registry: SignedRegistry): Omit<SignedRegistry, "signature"> {
+export function signingPayload(registry: RegistryPayload): RegistryPayload {
   return {
     version: registry.version,
     issuedAt: registry.issuedAt,
@@ -19,7 +21,7 @@ export function signingPayload(registry: SignedRegistry): Omit<SignedRegistry, "
   };
 }
 
-export function hashRegistry(registry: SignedRegistry): Hex {
+export function hashRegistry(registry: RegistryPayload): Hex {
   return hashCanonical(signingPayload(registry));
 }
 
