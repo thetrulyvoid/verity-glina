@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import {
   DEMO_GLINA_TOKEN,
   DEMO_GLINA_VAULT,
+  SIGNER_ROLE,
   type OnChainVersion,
 } from "@verity/shared";
 import {
@@ -22,8 +23,12 @@ const LOCAL_PUBLISHER_KEY: Hex =
   "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 
 const REGISTRY_ABI = parseAbi([
+  "function latest() view returns ((uint64 version, bytes32 registryHash, uint64 validUntil, address signer, bool exists, bool revoked, string revokeReason))",
   "function get(uint64 version) view returns ((uint64 version, bytes32 registryHash, uint64 validUntil, address signer, bool exists, bool revoked, string revokeReason))",
+  "function publish(uint64 version, bytes32 registryHash, uint64 validUntil, address signer)",
   "function revoke(uint64 version, string reason)",
+  "function hasRole(bytes32 role, address account) view returns (bool)",
+  "function grantRole(bytes32 role, address account)",
 ]);
 
 export interface LocalDeploymentAddresses {
@@ -59,8 +64,42 @@ export class ChainGatewayService {
       configuredRpc ?? (this.localDeployment.registroOficial ? "http://127.0.0.1:8545" : null);
   }
 
+  isConfigured(): boolean {
+    return Boolean(this.rpcUrl && this.contractAddress);
+  }
+
   getContractAddress(): Address | null {
     return this.contractAddress;
+  }
+
+  async readLatestRegistryVersion(): Promise<OnChainVersionRecord | null> {
+    if (!this.rpcUrl || !this.contractAddress) return null;
+    try {
+      const client = createPublicClient({
+        transport: http(this.rpcUrl, { timeout: 1_200, retryCount: 0 }),
+      });
+      const [chainId, record] = await Promise.all([
+        client.getChainId(),
+        client.readContract({
+          address: this.contractAddress,
+          abi: REGISTRY_ABI,
+          functionName: "latest",
+        }),
+      ]);
+      return {
+        chainId,
+        contractAddress: this.contractAddress,
+        version: Number(record.version),
+        registryHash: record.registryHash,
+        validUntil: record.validUntil,
+        signer: record.signer,
+        exists: record.exists,
+        revoked: record.revoked,
+        revokeReason: record.revokeReason,
+      };
+    } catch {
+      return null;
+    }
   }
 
   async readRegistryVersion(version: number): Promise<OnChainVersionRecord | null> {
@@ -89,6 +128,50 @@ export class ChainGatewayService {
         revoked: record.revoked,
         revokeReason: record.revokeReason,
       };
+    } catch {
+      return null;
+    }
+  }
+
+  async publishRegistryVersion(input: {
+    version: bigint;
+    registryHash: Hex;
+    validUntil: bigint;
+    signer: Address;
+  }): Promise<Hex | null> {
+    if (!this.rpcUrl || !this.contractAddress) return null;
+    try {
+      const account = privateKeyToAccount(LOCAL_PUBLISHER_KEY);
+      const transport = http(this.rpcUrl, { timeout: 1_500, retryCount: 0 });
+      const publicClient = createPublicClient({ transport });
+      const walletClient = createWalletClient({ account, transport });
+
+      const hasSignerRole = await publicClient.readContract({
+        address: this.contractAddress,
+        abi: REGISTRY_ABI,
+        functionName: "hasRole",
+        args: [SIGNER_ROLE, input.signer],
+      });
+      if (!hasSignerRole) {
+        const grantTx = await walletClient.writeContract({
+          chain: null,
+          address: this.contractAddress,
+          abi: REGISTRY_ABI,
+          functionName: "grantRole",
+          args: [SIGNER_ROLE, input.signer],
+        });
+        await publicClient.waitForTransactionReceipt({ hash: grantTx });
+      }
+
+      const publishTx = await walletClient.writeContract({
+        chain: null,
+        address: this.contractAddress,
+        abi: REGISTRY_ABI,
+        functionName: "publish",
+        args: [input.version, input.registryHash, input.validUntil, input.signer],
+      });
+      await publicClient.waitForTransactionReceipt({ hash: publishTx });
+      return publishTx;
     } catch {
       return null;
     }

@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..");
 const SMOKE_ONLY = process.env.SMOKE_ONLY === "1";
 const DEMO_ADMIN_TOKEN = "glina-demo-admin-2026";
+const DEMO_OPERATOR_USER = "operador.glina";
+const DEMO_OPERATOR_PASS = "glina-demo-operador-2026";
 const children = [];
 
 function spawnManaged(cmd, args, cwd, extraEnv = {}) {
@@ -95,6 +97,8 @@ try {
     DATABASE_PATH: ":memory:",
     CHAIN_RPC_URL: "http://127.0.0.1:8545",
     ADMIN_TOKEN: DEMO_ADMIN_TOKEN,
+    ADMIN_OPERATOR_USER: DEMO_OPERATOR_USER,
+    ADMIN_OPERATOR_PASSWORD: DEMO_OPERATOR_PASS,
   });
   await waitForHttp("http://127.0.0.1:3000/health");
 
@@ -115,6 +119,23 @@ try {
     })
   ).json();
 
+  const loginRes = await fetch("http://127.0.0.1:3000/admin/auth/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: DEMO_OPERATOR_USER, password: DEMO_OPERATOR_PASS }),
+  });
+  const loginBody = await loginRes.json();
+  if (!loginRes.ok || loginBody.role !== "PUBLISHER_ROLE") {
+    throw new Error(`Operator login failed: ${JSON.stringify(loginBody)}`);
+  }
+
+  const auditRes = await fetch("http://127.0.0.1:3000/admin/audit", {
+    headers: { authorization: `Bearer ${loginBody.token}` },
+  });
+  if (!auditRes.ok) {
+    throw new Error(`Audit endpoint failed with HTTP ${auditRes.status}`);
+  }
+
   if (
     regStatus.onChainProof?.source !== "onchain" ||
     regStatus.onChainProof?.hashMatchesOnChain !== true
@@ -133,6 +154,7 @@ try {
         contractAddress: regStatus.onChainProof.contractAddress,
         hashMatchesOnChain: regStatus.onChainProof.hashMatchesOnChain,
         verifyStatus: verifyRes.status,
+        operatorLoginRole: loginBody.role,
       },
       null,
       2,
@@ -149,6 +171,7 @@ try {
   console.log("API NestJS:  http://127.0.0.1:3000 (Swagger: /docs)");
   console.log("EVM Local:   http://127.0.0.1:8545");
   console.log(`Admin Token (apenas demo local): ${DEMO_ADMIN_TOKEN}`);
+  console.log(`Operador Argon2id (apenas demo local): ${DEMO_OPERATOR_USER} / ${DEMO_OPERATOR_PASS}`);
   console.log("Pressione Ctrl+C para encerrar todos os serviços.\n");
 
   await new Promise(() => {});

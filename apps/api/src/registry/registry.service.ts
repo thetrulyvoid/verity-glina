@@ -4,19 +4,23 @@ import type Database from "better-sqlite3";
 import {
   assessCommitment,
   buildRegistryIndex,
+  FICTIONAL_DEMO_SIGNER_KEY,
   hashRegistry,
   recoverRegistrySigner,
   signedRegistrySchema,
   verifyRegistryEip712,
   type OnChainProof,
   type RegistryIndex,
+  type RegistryPayload,
   type SignedRegistry,
 } from "@verity/shared";
 import { getAddress, type Hex } from "viem";
 import { ChainGatewayService } from "../chain/chain-gateway.service.js";
 import { APP_LOGGER, APP_OPTIONS, DATABASE_CONN, type AppOptions } from "../config/tokens.js";
 import type { Logger } from "../logger.js";
+import { commitRegistry, type CommitResult } from "../publisher.js";
 import { SiemService } from "../siem/siem.service.js";
+import { findLatestSnapshot } from "../snapshots.js";
 
 export interface RegistrySnapshot {
   registry: SignedRegistry | null;
@@ -24,6 +28,10 @@ export interface RegistrySnapshot {
   registryHash: Hex | null;
   signatureValid: boolean;
   onChainProof: OnChainProof;
+}
+
+export interface PublishRegistryResult extends CommitResult {
+  onChainTxHash: Hex | null;
 }
 
 @Injectable()
@@ -60,48 +68,57 @@ export class RegistryService implements OnModuleInit {
     return eip712.valid;
   }
 
+  private async applyParsedRegistry(
+    parsed: SignedRegistry,
+    revoked: boolean,
+    revokeReason: string | null,
+  ): Promise<void> {
+    const canonicalHash = hashRegistry(parsed);
+    const valid = await this.verifyRegistrySignature(parsed);
+
+    this.registry = parsed;
+    this.index = buildRegistryIndex(parsed);
+    this.registryHash = canonicalHash;
+    this.signatureValid = valid;
+    this.localRevoked = revoked;
+    this.localRevokeReason = revokeReason;
+
+    if (!valid) {
+      this.siem.recordEvent({
+        type: "invalid_registry_signature",
+        severity: "critical",
+        source: "registry-loader",
+        summary: "Assinatura criptográfica do registro ativo não confere com o assinante.",
+      });
+    }
+  }
+
   async reloadRegistry(): Promise<void> {
     try {
+      const latestDb = findLatestSnapshot(this.db);
+      if (latestDb) {
+        const parsed = signedRegistrySchema.parse(JSON.parse(latestDb.payload));
+        await this.applyParsedRegistry(parsed, latestDb.revoked, latestDb.revokeReason);
+        return;
+      }
+
       const raw: unknown = JSON.parse(readFileSync(this.options.sampleRegistryPath, "utf8"));
       const parsed = signedRegistrySchema.parse(raw);
       const canonicalHash = hashRegistry(parsed);
-      const valid = await this.verifyRegistrySignature(parsed);
+      await this.applyParsedRegistry(parsed, false, null);
 
-      this.registry = parsed;
-      this.index = buildRegistryIndex(parsed);
-      this.registryHash = canonicalHash;
-      this.signatureValid = valid;
-
-      if (!valid) {
-        this.siem.recordEvent({
-          type: "invalid_registry_signature",
-          severity: "critical",
-          source: "registry-loader",
-          summary: "Assinatura criptográfica do registro ativo não confere com o assinante.",
-        });
-      }
-
-      const existing = this.db
-        .prepare(`SELECT revoked, revoke_reason AS revokeReason FROM registry_snapshots WHERE version = ?`)
-        .get(parsed.version) as { revoked: number; revokeReason: string | null } | undefined;
-
-      if (existing) {
-        this.localRevoked = existing.revoked === 1;
-        this.localRevokeReason = existing.revokeReason;
-      } else {
-        this.db
-          .prepare(
-            `INSERT INTO registry_snapshots (version, canonical_hash, valid_until, payload, revoked, revoke_reason, stored_at)
-             VALUES (?, ?, ?, ?, 0, NULL, ?)`,
-          )
-          .run(
-            parsed.version,
-            canonicalHash,
-            parsed.validUntil,
-            JSON.stringify(parsed),
-            (this.options.now ?? (() => new Date()))().toISOString(),
-          );
-      }
+      this.db
+        .prepare(
+          `INSERT INTO registry_snapshots (version, canonical_hash, valid_until, payload, revoked, revoke_reason, stored_at)
+           VALUES (?, ?, ?, ?, 0, NULL, ?)`,
+        )
+        .run(
+          parsed.version,
+          canonicalHash,
+          parsed.validUntil,
+          JSON.stringify(parsed),
+          (this.options.now ?? (() => new Date()))().toISOString(),
+        );
     } catch {
       this.logger.log("error", "sample_registry_invalid");
       this.registry = null;
@@ -109,6 +126,42 @@ export class RegistryService implements OnModuleInit {
       this.registryHash = null;
       this.signatureValid = false;
     }
+  }
+
+  async publishRegistry(payload: RegistryPayload): Promise<PublishRegistryResult> {
+    const signerKey = this.options.demoSignerKey ?? FICTIONAL_DEMO_SIGNER_KEY;
+    const now = (this.options.now ?? (() => new Date()))();
+    let onChainTxHash: Hex | null = null;
+
+    const committed = await commitRegistry({
+      payload,
+      privateKey: signerKey,
+      db: this.db,
+      now,
+      chain: {
+        publish: async (input) => {
+          onChainTxHash = await this.chain.publishRegistryVersion(input);
+        },
+      },
+    });
+
+    const latestDb = findLatestSnapshot(this.db);
+    if (latestDb) {
+      const parsed = signedRegistrySchema.parse(JSON.parse(latestDb.payload));
+      await this.applyParsedRegistry(parsed, latestDb.revoked, latestDb.revokeReason);
+    }
+
+    this.siem.recordEvent({
+      type: "admin_action",
+      severity: "info",
+      source: "admin-publisher",
+      summary: `Versão ${committed.version} publicada com hash ${committed.registryHash.slice(0, 14)}….`,
+    });
+
+    return {
+      ...committed,
+      onChainTxHash,
+    };
   }
 
   async getSnapshot(): Promise<RegistrySnapshot> {
@@ -151,11 +204,16 @@ export class RegistryService implements OnModuleInit {
       };
     }
 
-    const onChain = await this.chain.readRegistryVersion(this.registry.version);
+    const onChain =
+      (await this.chain.readLatestRegistryVersion()) ??
+      (await this.chain.readRegistryVersion(this.registry.version));
     if (onChain) {
       const verdict = await assessCommitment(this.registry, onChain, now);
       const hashMatchesOnChain =
         onChain.exists &&
+        verdict !== "version_mismatch" &&
+        verdict !== "signer_mismatch" &&
+        verdict !== "validity_mismatch" &&
         onChain.registryHash.toLowerCase() === hashRegistry(this.registry).toLowerCase();
 
       return {
@@ -167,7 +225,7 @@ export class RegistryService implements OnModuleInit {
           verified: verdict === "usable",
           chainId: onChain.chainId,
           contractAddress: onChain.contractAddress,
-          version: onChain.version,
+          version: onChain.exists ? onChain.version : this.registry.version,
           hashMatchesOnChain,
           revokedOnChain: onChain.revoked,
           revokeReason: onChain.revoked ? onChain.revokeReason : null,

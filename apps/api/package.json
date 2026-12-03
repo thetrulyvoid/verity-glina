@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./app": {
+      "types": "./dist/app.d.ts",
+      "import": "./dist/app.js"
+    },
     "./db": {
       "types": "./dist/db.d.ts",
       "import": "./dist/db.js"

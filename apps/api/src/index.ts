@@ -13,6 +13,20 @@ const siteOrigins = (process.env.SITE_ORIGINS ?? "http://127.0.0.1:4321,http://l
   .map((origin) => origin.trim())
   .filter((origin) => origin.length > 0);
 const adminToken = process.env.ADMIN_TOKEN?.trim() || undefined;
+const adminOperatorUser = process.env.ADMIN_OPERATOR_USER?.trim() || undefined;
+const adminOperatorPassword = process.env.ADMIN_OPERATOR_PASSWORD?.trim() || undefined;
+const adminOperatorPasswordHash = process.env.ADMIN_OPERATOR_PASSWORD_HASH?.trim() || undefined;
+const adminOperators =
+  adminOperatorUser && (adminOperatorPassword || adminOperatorPasswordHash)
+    ? [
+        {
+          username: adminOperatorUser,
+          ...(adminOperatorPassword ? { password: adminOperatorPassword } : {}),
+          ...(adminOperatorPasswordHash ? { passwordHash: adminOperatorPasswordHash } : {}),
+          role: "PUBLISHER_ROLE" as const,
+        },
+      ]
+    : undefined;
 const chainRpcUrl = process.env.CHAIN_RPC_URL?.trim() || undefined;
 const registryContractAddress = process.env.REGISTRY_CONTRACT_ADDRESS?.trim() || undefined;
 const demoSignerKey = (process.env.DEMO_SIGNER_KEY?.trim() as Hex | undefined) || undefined;
@@ -28,6 +42,7 @@ const { nestApp } = await createApp({
   sampleRegistryPath,
   siteOrigins,
   ...(adminToken ? { adminToken } : {}),
+  ...(adminOperators ? { adminOperators } : {}),
   ...(chainRpcUrl ? { chainRpcUrl } : {}),
   ...(registryContractAddress ? { registryContractAddress } : {}),
   ...(demoSignerKey ? { demoSignerKey } : {}),
