@@ -4,37 +4,168 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
 <BaseLayout
-  title="Protocolo"
-  description="Quem assina a lista oficial fictícia, o que vai para a cadeia e como a revogação funciona."
+  title="Protocolo, Benchmark & Widget"
+  description="Papéis SIGNER_ROLE e PUBLISHER_ROLE, duas revogações, benchmark anti-phishing e bookmarklet multicanal."
 >
-  <h1>Protocolo</h1>
+  <h1>Protocolo, Benchmark & Bookmarklet</h1>
   <p class="lead">
     A lista de canais fica fora da cadeia e vai assinada. O contrato guarda o hash dessa lista, a
-    validade e quem assinou.
+    validade em segundos e quem assinou.
   </p>
+
+  <div class="grid-3">
+    <section class="panel">
+      <h2>Quem assina</h2>
+      <p>
+        Uma conta com <code>SIGNER_ROLE</code> assina a lista. Outra com
+        <code>PUBLISHER_ROLE</code> grava o hash no contrato e só pode apontar um assinante
+        autorizado.
+      </p>
+    </section>
+    <section class="panel">
+      <h2>O que vai para a cadeia</h2>
+      <p>
+        Versão, hash <code>keccak256</code>, validade em segundos e endereço do assinante. A lista e
+        os rótulos permanecem fora da cadeia.
+      </p>
+    </section>
+    <section class="panel">
+      <h2>Duas revogações</h2>
+      <p>
+        Uma <strong>entrada revogada</strong> tira apenas um canal da lista. Uma
+        <strong>versão revogada</strong> no contrato funciona como freio de emergência e retira a
+        lista inteira.
+      </p>
+    </section>
+  </div>
+
   <section class="panel">
-    <h2>Quem assina</h2>
-    <p>
-      Uma conta com o papel de assinatura assina a lista. Outra, com o papel de publicação, grava o
-      hash no contrato e só pode apontar um assinante autorizado. A conta administradora pode ter
-      os dois papéis. Cada ação exige o papel correspondente.
+    <h2>Registro Oficial Ativo (Assinatura + Prova On-Chain)</h2>
+    <div id="registry-info" class="note">Consultando GET /registry/status…</div>
+    <p style="margin-top:0.75rem;">
+      <a
+        id="swagger-link"
+        class="btn btn-secondary"
+        href="http://127.0.0.1:3000/docs"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Abrir Documentação Interativa da API (Swagger / OpenAPI)
+      </a>
     </p>
   </section>
+
   <section class="panel">
-    <h2>O que vai para a cadeia</h2>
+    <h2>Benchmark Científico Anti-Phishing (40 Casos: 20 Legítimos vs 20 Ataques)</h2>
+    <div class="grid-3" id="bench-kpis">
+      <div class="kpi-card">
+        <span class="kpi-label">Taxa de Falsos Positivos (Meta ≤ 5%)</span>
+        <span id="bench-fpr" class="kpi-value">—</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Recall / Detecção (Meta ≥ 90%)</span>
+        <span id="bench-recall" class="kpi-value">—</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Precisão & F1-Score</span>
+        <span id="bench-f1" class="kpi-value">—</span>
+      </div>
+    </div>
+    <p id="bench-matrix" class="note" style="margin-top:0.75rem;"></p>
+  </section>
+
+  <section class="panel">
+    <h2>Widget / Bookmarklet Multicanal (Verificação de Qualquer Página)</h2>
+    <p class="note">
+      Arraste o botão abaixo para a barra de favoritos do navegador. Em qualquer site ou seleção de
+      texto, clique nele para abrir o Verity Glina já conferindo o endereço ou texto selecionado:
+    </p>
     <p>
-      Versão, hash, validade em segundos e o endereço de quem assinou. O hash não inclui a
-      assinatura. A lista em si, com domínios, carteiras e canais, permanece fora da cadeia.
+      <a
+        id="bookmarklet-link"
+        class="btn"
+        href="javascript:(()=>{const q=encodeURIComponent(window.getSelection()?.toString().trim()||location.href);window.open('http://127.0.0.1:4321/?q='+q,'_blank');})();"
+      >
+        Verificar com Verity Glina
+      </a>
     </p>
   </section>
-  <section class="panel">
-    <h2>Duas revogações</h2>
-    <p>
-      Uma entrada revogada tira um canal da lista. O resto daquela versão continua valendo. Uma
-      versão revogada no contrato retira a lista inteira, inclusive as entradas que estavam ativas.
-    </p>
-  </section>
+
   <Lina
     text="Uma entrada revogada é um canal que saiu da lista. Uma versão revogada é a lista inteira que deixou de valer. Nenhuma das duas escolhe um investimento por você."
   />
 </BaseLayout>
+
+<script>
+  import { getApiBase } from "../lib/api";
+
+  const apiBase = getApiBase();
+  const swaggerLink = document.querySelector("#swagger-link");
+  if (swaggerLink instanceof HTMLAnchorElement) {
+    swaggerLink.href = `${apiBase}/docs`;
+  }
+  const bookmarklet = document.querySelector("#bookmarklet-link");
+  if (bookmarklet instanceof HTMLAnchorElement) {
+    const origin = window.location.origin;
+    bookmarklet.href = `javascript:(()=>{const q=encodeURIComponent(window.getSelection()?.toString().trim()||location.href);window.open('${origin}/?q='+q,'_blank');})();`;
+  }
+
+  const regBox = document.querySelector("#registry-info") as HTMLElement;
+  const fprNode = document.querySelector("#bench-fpr") as HTMLElement;
+  const recallNode = document.querySelector("#bench-recall") as HTMLElement;
+  const f1Node = document.querySelector("#bench-f1") as HTMLElement;
+  const matrixNode = document.querySelector("#bench-matrix") as HTMLElement;
+
+  async function loadProtocolData() {
+    try {
+      const [regRes, benchRes] = await Promise.all([
+        fetch(`${apiBase}/registry/status`),
+        fetch(`${apiBase}/verify/benchmark`),
+      ]);
+      if (regRes.ok) {
+        const reg = (await regRes.json()) as {
+          version: number;
+          signer: string;
+          registryHash: string;
+          signatureValid: boolean;
+          entryCount: number;
+          onChainProof: { source: string; revokedOnChain: boolean | null };
+        };
+        regBox.replaceChildren();
+        const p1 = document.createElement("p");
+        p1.textContent = `Versão: ${reg.version} · Entradas: ${reg.entryCount} · Assinatura: ${
+          reg.signatureValid ? "Válida ✅" : "Inválida ❌"
+        } · Fonte: ${reg.onChainProof.source}`;
+        const p2 = document.createElement("p");
+        p2.className = "mono";
+        p2.textContent = `Hash keccak256: ${reg.registryHash} · Signer: ${reg.signer}`;
+        regBox.append(p1, p2);
+      }
+
+      if (benchRes.ok) {
+        const b = (await benchRes.json()) as {
+          total: number;
+          truePositives: number;
+          trueNegatives: number;
+          falsePositives: number;
+          falseNegatives: number;
+          precision: number;
+          recall: number;
+          f1Score: number;
+          falsePositiveRate: number;
+          passesGate: boolean;
+        };
+        fprNode.textContent = `${(b.falsePositiveRate * 100).toFixed(1)}%`;
+        recallNode.textContent = `${(b.recall * 100).toFixed(1)}%`;
+        f1Node.textContent = `${(b.precision * 100).toFixed(1)}% / ${(b.f1Score * 100).toFixed(1)}%`;
+        matrixNode.textContent = `Matriz de confusão (${b.total} casos): VP=${b.truePositives}, VN=${b.trueNegatives}, FP=${b.falsePositives}, FN=${b.falseNegatives} · Gate de CI: ${
+          b.passesGate ? "APROVADO ✅" : "REPROVADO ❌"
+        }`;
+      }
+    } catch {
+      regBox.textContent = "Conecte a API local para visualizar o registro e o benchmark ao vivo.";
+    }
+  }
+
+  void loadProtocolData();
+</script>

@@ -69,3 +69,37 @@ export function saveSnapshot(db: Database.Database, snapshot: StoredSnapshot): S
   );
   return "stored";
 }
+
+export interface SnapshotWithStatus extends StoredSnapshot {
+  revoked: boolean;
+  revokeReason: string | null;
+}
+
+interface SnapshotWithStatusRow extends SnapshotRow {
+  revoked: number;
+  revoke_reason: string | null;
+}
+
+export function findLatestSnapshot(db: Database.Database): SnapshotWithStatus | undefined {
+  const row = db
+    .prepare<[], SnapshotWithStatusRow>(
+      `SELECT version, canonical_hash, valid_until, payload, stored_at, revoked, revoke_reason
+       FROM registry_snapshots
+       ORDER BY version DESC
+       LIMIT 1`,
+    )
+    .get();
+  if (!row) {
+    return undefined;
+  }
+  return {
+    version: row.version,
+    canonicalHash: row.canonical_hash,
+    validUntil: row.valid_until,
+    payload: row.payload,
+    storedAt: row.stored_at,
+    revoked: row.revoked === 1,
+    revokeReason: row.revoke_reason,
+  };
+}
+

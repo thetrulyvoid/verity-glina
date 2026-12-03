@@ -10,10 +10,10 @@ const { title, description } = Astro.props;
 const path = Astro.url.pathname;
 const links = [
   { href: "/", label: "Isto é oficial?" },
-  { href: "/carteira", label: "Carteira" },
-  { href: "/protocolo", label: "Protocolo" },
-  { href: "/laboratorio", label: "Laboratório" },
-  { href: "/incidente", label: "Incidente" },
+  { href: "/carteira", label: "Carteira Web3" },
+  { href: "/laboratorio", label: "Laboratório Red vs Blue" },
+  { href: "/incidente", label: "War Room 30m" },
+  { href: "/protocolo", label: "Protocolo & Benchmark" },
 ];
 ---
 
@@ -30,7 +30,13 @@ const links = [
     <a class="skip" href="#conteudo">Ir para o conteúdo</a>
     <header class="site-header">
       <div class="shell">
-        <p class="brand">Verity Glina</p>
+        <div class="header-top">
+          <div class="brand-wrap">
+            <p class="brand">Verity Glina</p>
+            <span class="badge-pill" data-tone="info">Centro de Defesa · Desafio 10</span>
+          </div>
+          <span id="api-health-pill" class="badge-pill" data-tone="info">API: verificando…</span>
+        </div>
         <nav aria-label="Principal">
           <ul class="nav-list">
             {
@@ -52,10 +58,29 @@ const links = [
     <footer class="site-footer">
       <div class="shell">
         <p>
-          Dados 100% fictícios. Não use em produção. A Lina explica e ensina; ela não recomenda
-          investimento.
+          Cenário e dados 100% fictícios (Hacklab Glina 2026). Não use em produção. A Lina explica e
+          ensina; ela nunca recomenda investimento.
         </p>
       </div>
     </footer>
+    <script>
+      import { getApiBase } from "../lib/api";
+
+      const pill = document.querySelector("#api-health-pill");
+      const apiBase = getApiBase();
+
+      if (pill instanceof HTMLElement) {
+        fetch(`${apiBase}/health`)
+          .then((res) => {
+            if (!res.ok) throw new Error("down");
+            pill.dataset.tone = "ok";
+            pill.textContent = "API NestJS: ativa";
+          })
+          .catch(() => {
+            pill.dataset.tone = "warning";
+            pill.textContent = "API NestJS: offline (127.0.0.1:3000)";
+          });
+      }
+    </script>
   </body>
 </html>

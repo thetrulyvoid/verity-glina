@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import type { Hex } from "viem";
 import { createApp } from "./app.js";
 import { createLogger } from "./logger.js";
 
@@ -12,20 +13,42 @@ const siteOrigins = (process.env.SITE_ORIGINS ?? "http://127.0.0.1:4321,http://l
   .map((origin) => origin.trim())
   .filter((origin) => origin.length > 0);
 const adminToken = process.env.ADMIN_TOKEN?.trim() || undefined;
+const adminOperatorUser = process.env.ADMIN_OPERATOR_USER?.trim() || undefined;
+const adminOperatorPassword = process.env.ADMIN_OPERATOR_PASSWORD?.trim() || undefined;
+const adminOperatorPasswordHash = process.env.ADMIN_OPERATOR_PASSWORD_HASH?.trim() || undefined;
+const adminOperators =
+  adminOperatorUser && (adminOperatorPassword || adminOperatorPasswordHash)
+    ? [
+        {
+          username: adminOperatorUser,
+          ...(adminOperatorPassword ? { password: adminOperatorPassword } : {}),
+          ...(adminOperatorPasswordHash ? { passwordHash: adminOperatorPasswordHash } : {}),
+          role: "PUBLISHER_ROLE" as const,
+        },
+      ]
+    : undefined;
+const chainRpcUrl = process.env.CHAIN_RPC_URL?.trim() || undefined;
+const registryContractAddress = process.env.REGISTRY_CONTRACT_ADDRESS?.trim() || undefined;
+const demoSignerKey = (process.env.DEMO_SIGNER_KEY?.trim() as Hex | undefined) || undefined;
+const linaLlmEnabled = process.env.LINA_LLM_ENABLED === "true";
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   logger.log("error", "invalid_port");
   process.exit(1);
 }
 
-const { app } = createApp({
+const { nestApp } = await createApp({
   databasePath,
   sampleRegistryPath,
   siteOrigins,
   ...(adminToken ? { adminToken } : {}),
+  ...(adminOperators ? { adminOperators } : {}),
+  ...(chainRpcUrl ? { chainRpcUrl } : {}),
+  ...(registryContractAddress ? { registryContractAddress } : {}),
+  ...(demoSignerKey ? { demoSignerKey } : {}),
+  linaLlmEnabled,
   logger,
 });
 
-app.listen(port, host, () => {
-  logger.log("info", "listening", { host, port });
-});
+await nestApp.listen(port, host);
+logger.log("info", "listening", { host, port, framework: "nestjs" });

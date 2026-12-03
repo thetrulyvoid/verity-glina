@@ -4,9 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "load": "node load.mjs"
+    "load": "node load.mjs",
+    "lab:verify": "node verify-lab.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "argon2": "0.45.2",
+    "better-sqlite3": "13.2.0"
   },
   "devDependencies": {
-    "autocannon": "9.0.0"
+    "autocannon": "9.0.0",
+    "vitest": "5.1.2"
   }
 }

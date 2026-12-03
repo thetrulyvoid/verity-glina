@@ -1,5 +1,5 @@
 ---
-description: Regras gerais do Verity Glina para toda sessão
+description: Regras gerais do Verity Glina para toda sessão (alinhadas ao plano agent-native)
 alwaysApply: true
 ---
 
@@ -7,16 +7,20 @@ alwaysApply: true
 
 Cenário fictício (Hacklab Glina 2026, Desafio 10). Dados inventados e redes de teste.
 
+## Engenharia e Stack
 - TypeScript estrito, ESM, versões npm exatas (sem `^` ou `~`).
-- Nenhum segredo real. `.env.example` só com valores falsos. `.env` e `*.db` ficam fora do Git.
+- `packages/shared` é a fonte única de verdade de schemas Zod e tipos compartilhados. Sempre altere schemas lá antes dos consumidores.
+- `apps/api` usa arquitetura modular em **NestJS** (Helmet, `@nestjs/throttler`, validação Zod, OpenAPI).
+- `apps/site` usa **Astro** mobile-first e acessível: contraste AA/AAA, foco visível, navegação por teclado, `lang="pt-BR"`.
 - Exemplos usam domínios `.example`. Interface em português do Brasil. Identificadores de código em inglês.
-- Mobile-first e acessível: contraste, foco visível, teclado, `lang="pt-BR"`.
-- A Lina explica e ensina. Ela não recomenda investimento e não inventa regra.
-- O verificador só responde `recognized`, `not_recognized` ou `cannot_confirm`. Nunca "seguro" nem "golpe comprovado".
-- Não escreva endpoint nem código deliberadamente vulnerável na linha principal. Falhas do laboratório só na branch `lab/vulnerable`, que não é publicada.
-- O laboratório roda só em localhost, no Docker.
-- Logger não registra senha, token, documento, semente nem chave privada.
-- Commits no padrão Conventional Commits. Não faça push salvo pedido explícito.
+
+## Segurança e Isolamento do Laboratório
+- Nenhum segredo real. `.env.example` só com valores falsos. `.env` e `*.db` ficam fora do Git.
+- `apps/api`, `apps/site`, `packages/shared` e `contracts` **nunca** devem conter endpoints nem código deliberadamente vulnerável.
+- Código deliberadamente vulnerável do laboratório existe **somente** em `lab/vulnerable-app`, espelhado por `lab/hardened-app`, com banner explícito de treino, rodando apenas em Docker local ligado a `127.0.0.1`, e nunca importado pelos outros workspaces.
+- Testes de carga (`lab/load.mjs`) e exploits do lab devem recusar qualquer host fora de `localhost` ou `127.0.0.1`.
+- Verificação de PDFs e áudios (SHA-256 + metadados forenses) ocorre 100% client-side no navegador; nunca enviar arquivos sensíveis do usuário ao servidor.
+- Logger nunca registra corpo cru, senha, token, documento, semente nem chave privada.
 
 ```ts
 // ❌ registrar o corpo cru
@@ -25,3 +29,13 @@ logger.log("info", "verify", { body: req.body });
 // ✅ registrar só o tipo e o desfecho
 logger.log("info", "verify", { kind, status });
 ```
+
+## Protocolo e Lina
+- O verificador só responde `recognized`, `not_recognized` ou `cannot_confirm`. Nunca "seguro" nem "golpe comprovado".
+- A Lina explica e ensina em português simples com tom calmo. Ela não recomenda investimento e não inventa regra.
+- O motor padrão da Lina é determinístico e auditável; qualquer integração LLM fica atrás de feature flag desligada por padrão (`LINA_LLM_ENABLED=false`).
+
+## Fluxo de Trabalho para Agentes
+- Siga as fases e Quality Gates definidos no `README.md`.
+- Antes de concluir qualquer fase, rode `npm run lint`, `npm run typecheck`, `npm test` e `npm run build`.
+- Commits no padrão Conventional Commits. Não faça push salvo pedido explícito.

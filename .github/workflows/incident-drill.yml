@@ -1,0 +1,96 @@
+name: incident-drill
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "Cenário de simulação no Mini-SIEM"
+        required: true
+        default: "dos_burst"
+        type: choice
+        options:
+          - dos_burst
+          - sqli_probe
+          - phishing_wave
+          - auth_bruteforce
+  schedule:
+    - cron: "0 12 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  war-room-killswitch-drill:
+    name: 30-Min War Room & Kill-Switch Drill
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Build tools for native modules
+        run: sudo apt-get update && sudo apt-get install -y python3 make g++
+
+      - name: Install
+        run: npm ci
+
+      - name: Build @verity/shared & @verity/api
+        run: npm run build -w @verity/shared && npm run build -w @verity/api
+
+      - name: Execute Live Incident Drill + Kill-Switch Verification
+        env:
+          DRILL_SCENARIO: ${{ github.event.inputs.scenario || 'dos_burst' }}
+        run: |
+          node --input-type=module -e '
+            import { appendFileSync } from "node:fs";
+            import { resolve } from "node:path";
+            import request from "supertest";
+            import { createApp } from "./apps/api/dist/app.js";
+
+            const scenario = process.env.DRILL_SCENARIO || "dos_burst";
+            const token = "ci-ephemeral-drill-token";
+            const handle = await createApp({
+              databasePath: ":memory:",
+              sampleRegistryPath: resolve("apps/api/data/sample-registry.json"),
+              siteOrigins: ["http://127.0.0.1:4321"],
+              adminToken: token,
+              rateLimit: false,
+            });
+
+            try {
+              const before = await request(handle.app).post("/verify").send({ kind: "domain", value: "glina.example" });
+              await request(handle.app).post("/incident/drill/start");
+              const sim = await request(handle.app).post("/siem/simulate").send({ scenario });
+              const revoke = await request(handle.app)
+                .post("/admin/registry/revoke")
+                .set("Authorization", `Bearer ${token}`)
+                .send({ reason: `CI Automated Drill (${scenario})` });
+              const after = await request(handle.app).post("/verify").send({ kind: "domain", value: "glina.example" });
+
+              if (before.body.status !== "recognized" || after.body.status !== "cannot_confirm") {
+                throw new Error(`Kill-switch check failed: before=${before.body.status}, after=${after.body.status}`);
+              }
+
+              const summary = [
+                "### 🚨 Relatório de Simulação de Incidente (War Room 30m)",
+                `- **Cenário simulado:** \`${scenario}\``,
+                `- **Status antes do Kill-Switch:** \`${before.body.status}\``,
+                `- **Alertas abertos no Mini-SIEM:** ${sim.body.alerts.length}`,
+                `- **Versão revogada:** v${revoke.body.revokedVersion}`,
+                `- **Status imediato pós Kill-Switch:** \`${after.body.status}\` (revokedOnChain=${after.body.onChainProof.revokedOnChain}) ✅`,
+                "",
+              ].join("\n");
+
+              if (process.env.GITHUB_STEP_SUMMARY) {
+                appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary, "utf8");
+              }
+              console.log(summary);
+            } finally {
+              await handle.close();
+            }
+          '

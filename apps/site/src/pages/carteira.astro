@@ -4,28 +4,314 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
 <BaseLayout
-  title="Carteira"
-  description="Esboço da leitura de transações fictícias e da classificação de risco."
+  title="Carteira Web3 · Firewall Pré-Assinatura"
+  description="Decodifique transações EVM e assinaturas EIP-712 Permit antes de assinar, com simulação de saldo e permissões e explicação da Lina."
 >
-  <h1>Carteira</h1>
+  <h1>Firewall Web3 Pré-Assinatura</h1>
   <p class="lead">
-    Esta página vai mostrar uma transação fictícia em linguagem simples. Nesta fase ela ainda não
-    decodifica nada.
+    Carteiras exibem hexadecimais técnicos demais. Aqui decodificamos a chamada, simulamos o antes e
+    depois de saldos e permissões, e traduzimos o impacto em português antes de você assinar.
   </p>
+
   <section class="panel">
-    <h2>Transação fictícia</h2>
-    <p>Espaço para colar ou escolher uma transação de exemplo, sempre em rede de teste.</p>
+    <h2>Cenários Fictícios Prontos (3 Legítimos vs 3 Drainers)</h2>
+    <p class="note">Clique em qualquer cenário para executar a inspeção pré-assinatura ao vivo.</p>
+    <div id="scenario-buttons" class="btn-row"></div>
   </section>
+
   <section class="panel">
-    <h2>Leitura</h2>
-    <p>Quem envia, quem recebe, qual ativo fictício e o que a chamada pede para aprovar.</p>
+    <h2>Inspeção Customizada (Calldata ou EIP-712)</h2>
+    <form id="wallet-form">
+      <div class="grid-2">
+        <div class="field">
+          <label for="tx-to">Contrato de destino (to)</label>
+          <input
+            id="tx-to"
+            type="text"
+            class="mono"
+            value="0x3333333333333333333333333333333333333333"
+            required
+          />
+        </div>
+        <div class="field">
+          <label for="tx-value">Valor nativo em Wei</label>
+          <input id="tx-value" type="text" class="mono" value="0" required />
+        </div>
+      </div>
+      <div class="field">
+        <label for="tx-data">Calldata (Hex 0x...)</label>
+        <input
+          id="tx-data"
+          type="text"
+          class="mono"
+          value="0x095ea7b30000000000000000000000009999999999999999999999999999999999999999ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+          required
+        />
+      </div>
+      <button type="submit" class="btn">Simular e Traduzir Transação</button>
+    </form>
   </section>
-  <section class="panel">
-    <h2>Classificação</h2>
-    <p>
-      O rótulo futuro descreve o tipo de pedido. Ele não diz se a pessoa deve assinar e não
-      recomenda investimento.
-    </p>
-  </section>
-  <Lina text="Quando esta tela estiver pronta, eu traduzo a transação. Eu não digo o que comprar." />
+
+  <section id="wallet-result" class="result" aria-live="polite" hidden></section>
+
+  <Lina
+    text="Escolha um cenário acima ou cole uma calldata. Eu mostro o que a carteira esconde em bytes e explico o risco antes de qualquer assinatura."
+  />
 </BaseLayout>
+
+<script>
+  import {
+    downloadEvidenceDossier,
+    getApiBase,
+    reportToWarRoom,
+    RISK_LEVEL_LABELS,
+  } from "../lib/api";
+
+  const apiBase = getApiBase();
+  const riskLabels = RISK_LEVEL_LABELS;
+
+  const scenarioBox = document.querySelector("#scenario-buttons") as HTMLElement;
+  const walletForm = document.querySelector("#wallet-form") as HTMLFormElement;
+  const toInput = document.querySelector("#tx-to") as HTMLInputElement;
+  const valInput = document.querySelector("#tx-value") as HTMLInputElement;
+  const dataInput = document.querySelector("#tx-data") as HTMLInputElement;
+  const resultBox = document.querySelector("#wallet-result") as HTMLElement;
+  const lina = document.querySelector("#lina-text") as HTMLElement;
+
+  interface WalletInspectResponse {
+    riskLevel: keyof typeof riskLabels;
+    decodedFunction: string;
+    targetContract: string;
+    targetRecognized: boolean;
+    spender: string | null;
+    spenderRecognized: boolean | null;
+    simulationSource: string;
+    rawHexView: string;
+    humanSummary: string;
+    linaSummary: string;
+    reasons: string[];
+    balancesBeforeAfter: Array<{ asset: string; before: string; after: string; delta: string }>;
+    permissionsBeforeAfter: Array<{
+      asset: string;
+      spender: string;
+      before: string;
+      after: string;
+      unlimited: boolean;
+    }>;
+    decodedSubCalls?: Array<{
+      decodedFunction: string;
+      spender: string | null;
+      unlimited: boolean;
+    }>;
+    postSignAttackSimulation?: string[];
+  }
+
+  function renderInspection(res: WalletInspectResponse) {
+    resultBox.hidden = false;
+    resultBox.dataset.status = res.riskLevel;
+    resultBox.replaceChildren();
+
+    const heading = document.createElement("h2");
+    heading.textContent = `${riskLabels[res.riskLevel]} · ${res.decodedFunction}`;
+    resultBox.append(heading);
+
+    const summary = document.createElement("p");
+    summary.textContent = res.humanSummary;
+    resultBox.append(summary);
+
+    const split = document.createElement("div");
+    split.className = "grid-2";
+
+    const rawCard = document.createElement("div");
+    rawCard.className = "kpi-card";
+    const rawTitle = document.createElement("h3");
+    rawTitle.textContent = "O que a carteira mostra (Hex)";
+    const rawCode = document.createElement("p");
+    rawCode.className = "mono";
+    rawCode.textContent = res.rawHexView;
+    rawCard.append(rawTitle, rawCode);
+
+    const metaCard = document.createElement("div");
+    metaCard.className = "kpi-card";
+    const metaTitle = document.createElement("h3");
+    metaTitle.textContent = "Conferência no Registro Oficial";
+    const metaInfo = document.createElement("p");
+    metaInfo.textContent = `Contrato alvo: ${res.targetRecognized ? "Oficial ✅" : "Não listado ❌"}${
+      res.spender ? ` · Spender: ${res.spenderRecognized ? "Oficial ✅" : "Desconhecido ❌"}` : ""
+    } · Simulação: ${res.simulationSource}`;
+    metaCard.append(metaTitle, metaInfo);
+
+    split.append(rawCard, metaCard);
+    resultBox.append(split);
+
+    if (res.decodedSubCalls && res.decodedSubCalls.length > 0) {
+      const subTitle = document.createElement("h3");
+      subTitle.style.marginTop = "1rem";
+      subTitle.textContent = "Chamadas Ocultas Decodificadas no Multicall";
+      resultBox.append(subTitle);
+      const subList = document.createElement("ul");
+      for (const sc of res.decodedSubCalls) {
+        const li = document.createElement("li");
+        li.textContent = `${sc.decodedFunction}${sc.spender ? ` → spender ${sc.spender}` : ""}${sc.unlimited ? " [ILIMITADO ⚠️]" : ""}`;
+        subList.append(li);
+      }
+      resultBox.append(subList);
+    }
+
+    const balTitle = document.createElement("h3");
+    balTitle.style.marginTop = "1rem";
+    balTitle.textContent = "Simulação de Saldo (Antes → Depois)";
+    resultBox.append(balTitle);
+
+    const balTable = document.createElement("table");
+    const thead = document.createElement("thead");
+    const hr = document.createElement("tr");
+    for (const label of ["Ativo", "Antes", "Depois", "Impacto"]) {
+      const th = document.createElement("th");
+      th.textContent = label;
+      hr.append(th);
+    }
+    thead.append(hr);
+    const tbody = document.createElement("tbody");
+    for (const row of res.balancesBeforeAfter) {
+      const tr = document.createElement("tr");
+      for (const val of [row.asset, row.before, row.after, row.delta]) {
+        const td = document.createElement("td");
+        td.textContent = val;
+        tr.append(td);
+      }
+      tbody.append(tr);
+    }
+    balTable.append(thead, tbody);
+    resultBox.append(balTable);
+
+    if (res.permissionsBeforeAfter.length > 0) {
+      const permTitle = document.createElement("h3");
+      permTitle.style.marginTop = "1rem";
+      permTitle.textContent = "Permissões Concedidas (Allowance)";
+      resultBox.append(permTitle);
+
+      const pList = document.createElement("ul");
+      for (const perm of res.permissionsBeforeAfter) {
+        const li = document.createElement("li");
+        li.textContent = `${perm.asset} → Spender ${perm.spender}: ${perm.before} → ${perm.after}`;
+        pList.append(li);
+      }
+      resultBox.append(pList);
+    }
+
+    if (res.postSignAttackSimulation && res.postSignAttackSimulation.length > 0) {
+      const simTitle = document.createElement("h3");
+      simTitle.style.marginTop = "1rem";
+      simTitle.textContent = "Simulação Pós-Assinatura (Se Você Confirmar)";
+      resultBox.append(simTitle);
+      const sList = document.createElement("ul");
+      for (const step of res.postSignAttackSimulation) {
+        const li = document.createElement("li");
+        li.textContent = step;
+        sList.append(li);
+      }
+      resultBox.append(sList);
+    }
+
+    const rList = document.createElement("ul");
+    for (const reason of res.reasons) {
+      const li = document.createElement("li");
+      li.textContent = reason;
+      rList.append(li);
+    }
+    resultBox.append(rList);
+
+    const actionsRow = document.createElement("div");
+    actionsRow.className = "btn-row";
+    if (res.riskLevel !== "low") {
+      const reportBtn = document.createElement("button");
+      reportBtn.type = "button";
+      reportBtn.className = "btn btn-danger";
+      reportBtn.textContent = "Reportar Contrato à Glina (War Room)";
+      const feedback = document.createElement("span");
+      feedback.className = "note";
+      reportBtn.addEventListener("click", async () => {
+        const out = await reportToWarRoom({
+          sourcePage: "wallet",
+          indicatorKind: res.decodedFunction,
+          indicatorValue: res.spender ?? res.targetContract,
+          summary: res.reasons[0] ?? "Transação suspeita reportada via Firewall Web3",
+        });
+        feedback.textContent = out
+          ? `Alerta enviado ao Mini-SIEM (${out.protocol}). Veja em War Room 30m!`
+          : "Falha ao enviar ao Mini-SIEM.";
+      });
+      actionsRow.append(reportBtn, feedback);
+    }
+    const dossierBtn = document.createElement("button");
+    dossierBtn.type = "button";
+    dossierBtn.className = "btn btn-secondary";
+    dossierBtn.textContent = "Baixar Dossiê Web3 (JSON)";
+    dossierBtn.addEventListener("click", () => {
+      downloadEvidenceDossier("verity-carteira", res);
+    });
+    actionsRow.append(dossierBtn);
+    resultBox.append(actionsRow);
+
+    lina.textContent = res.linaSummary;
+  }
+
+  async function inspectPayload(payload: Record<string, unknown>) {
+    const res = await fetch(`${apiBase}/wallet/inspect`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return;
+    const data = (await res.json()) as WalletInspectResponse;
+    renderInspection(data);
+  }
+
+  async function loadScenarios() {
+    try {
+      const res = await fetch(`${apiBase}/wallet/scenarios`);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        scenarios: Array<{
+          id: string;
+          title: string;
+          category: "legitimo" | "malicioso";
+          request: Record<string, unknown>;
+        }>;
+      };
+      scenarioBox.replaceChildren();
+      for (const s of data.scenarios) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = s.category === "malicioso" ? "btn btn-danger" : "btn";
+        btn.textContent = `${s.category === "malicioso" ? "⚠️ " : "✅ "}${s.title}`;
+        btn.addEventListener("click", () => {
+          if (s.request.mode === "transaction") {
+            toInput.value = String(s.request.to ?? "");
+            valInput.value = String(s.request.valueWei ?? "0");
+            dataInput.value = String(s.request.data ?? "0x");
+          }
+          void inspectPayload(s.request);
+        });
+        scenarioBox.append(btn);
+      }
+    } catch {
+      scenarioBox.textContent = "Conecte a API local para carregar os 6 cenários Web3.";
+    }
+  }
+
+  walletForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void inspectPayload({
+      mode: "transaction",
+      from: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      to: toInput.value.trim(),
+      valueWei: valInput.value.trim(),
+      data: dataInput.value.trim(),
+      chainId: 31337,
+    });
+  });
+
+  void loadScenarios();
+</script>

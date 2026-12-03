@@ -4,25 +4,481 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
 <BaseLayout
-  title="Incidente"
-  description="Esboço da página que explica um incidente fictício e a revogação de um canal."
+  title="War Room 30m & Mini-SIEM"
+  description="Playbook interativo dos primeiros 30 minutos de um golpe com alertas do Mini-SIEM em tempo real e Kill-Switch on-chain."
 >
-  <h1>Incidente</h1>
+  <h1>War Room · Primeiros 30 Minutos & Mini-SIEM</h1>
   <p class="lead">
-    Quando um canal deixa de ser oficial, esta página conta a linha do tempo fictícia e aponta a
-    versão revogada do registro.
+    Quando uma campanha falsa ou invasão começa, cada minuto conta. Acompanhe os eventos suspeitos
+    do Mini-SIEM, siga os 4 blocos do protocolo de 30 minutos e acione o Kill-Switch de revogação.
   </p>
+
   <section class="panel">
-    <h2>Linha do tempo</h2>
-    <p>Espaço para os horários do incidente de demonstração. Ainda sem um caso preenchido.</p>
+    <div class="grid-3">
+      <div class="kpi-card">
+        <span class="kpi-label">Estado do Incidente</span>
+        <span id="inc-status" class="kpi-value">—</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Cronômetro Operacional</span>
+        <span id="inc-timer" class="kpi-value mono">00:00 / 30:00</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Kill-Switch On-Chain</span>
+        <span id="inc-revoke" class="kpi-value">Ativo (v1)</span>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button type="button" class="btn" id="btn-start-drill">Iniciar Simulação de Incidente</button>
+      <button type="button" class="btn btn-secondary" id="btn-sim-dos">Simular Rajada DDoS (SIEM)</button>
+      <button type="button" class="btn btn-secondary" id="btn-sim-sqli">Simular Sonda SQLi (SIEM)</button>
+      <button type="button" class="btn btn-secondary" id="btn-reset-drill">Reiniciar Simulação</button>
+    </div>
   </section>
+
+  <div class="grid-2">
+    <section class="panel">
+      <h2>Checklist dos Primeiros 30 Minutos</h2>
+      <div id="playbook-steps"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Mini-SIEM · Alertas e Eventos Recentes</h2>
+      <div id="siem-alerts"></div>
+      <h3 style="margin-top:0.85rem;">Últimos Eventos Sanitizados</h3>
+      <ul id="siem-events" class="section-list"></ul>
+    </section>
+  </div>
+
   <section class="panel">
-    <h2>O que mudou no registro</h2>
-    <p>Qual versão foi publicada, qual entrada foi revogada e até quando a lista anterior valia.</p>
+    <h2>Autenticação do Operador &amp; Kill-Switch (<code>Argon2id</code> + <code>PUBLISHER_ROLE</code>)</h2>
+    <p class="note">
+      Autentique com usuário/senha (<code>POST /admin/auth/login</code> com Argon2id) ou informe um
+      <code>ADMIN_TOKEN</code> Bearer (se nenhum estiver configurado, retorna HTTP 503
+      <code>admin_disabled</code>).
+    </p>
+    <form id="operator-login-form" style="margin-bottom:1rem;">
+      <div class="grid-2">
+        <div class="field">
+          <label for="op-username">Operador (Usuário)</label>
+          <input id="op-username" type="text" placeholder="operador.glina" autocomplete="username" />
+        </div>
+        <div class="field">
+          <label for="op-password">Senha do Operador</label>
+          <input id="op-password" type="password" placeholder="Senha Argon2id" autocomplete="current-password" />
+        </div>
+      </div>
+      <div class="btn-row">
+        <button type="submit" class="btn btn-secondary">Entrar com Argon2id</button>
+        <span id="op-login-feedback" class="note"></span>
+      </div>
+    </form>
+
+    <form id="killswitch-form">
+      <div class="grid-2">
+        <div class="field">
+          <label for="admin-token">Token Administrativo ou Sessão (Bearer)</label>
+          <input id="admin-token" type="password" placeholder="ADMIN_TOKEN ou token de sessão" required />
+        </div>
+        <div class="field">
+          <label for="revoke-reason">Motivo da Revogação</label>
+          <input
+            id="revoke-reason"
+            type="text"
+            value="Campanha de imitação identificada no War Room"
+            maxlength="280"
+            required
+          />
+        </div>
+      </div>
+      <div class="btn-row">
+        <button type="submit" class="btn btn-danger">Acionar Kill-Switch (Revogar Versão)</button>
+        <button type="button" class="btn btn-secondary" id="btn-publish-v2">
+          Publicar v2 (Revogar canal aviso.glina.example)
+        </button>
+        <button type="button" class="btn btn-secondary" id="btn-restore-demo">
+          Restaurar Estado de Demo
+        </button>
+      </div>
+    </form>
+    <p id="killswitch-feedback" class="note" style="margin-top:0.65rem;"></p>
   </section>
+
   <section class="panel">
-    <h2>Como conferir</h2>
-    <p>Volte para “Isto é oficial?” e compare o valor com a versão vigente.</p>
+    <h2>Trilha de Auditoria de Publicações (<code>GET /admin/audit</code> · Sem Segredos)</h2>
+    <p class="note">
+      Registra operador, papel e hash publicado sem nunca gravar senhas, tokens ou chaves privadas.
+    </p>
+    <div class="btn-row" style="margin-bottom:0.65rem;">
+      <button type="button" class="btn btn-secondary" id="btn-refresh-audit">Atualizar Auditoria</button>
+    </div>
+    <ul id="admin-audit-list" class="section-list"></ul>
   </section>
-  <Lina text="Eu conto o que aconteceu no cenário fictício e para onde olhar no registro. Eu não invento um prejuízo." />
+
+  <section class="panel">
+    <h2>Emitir Alerta Oficial Assinado EIP-712 (5–15 min · <code>POST /admin/communiques</code>)</h2>
+    <p class="note">
+      Usa o mesmo token de sessão ou <code>ADMIN_TOKEN</code> acima. O comunicado assinado fica imediatamente visível
+      na aba <em>Comunicados Assinados</em> da página inicial.
+    </p>
+    <form id="communique-issue-form">
+      <div class="grid-2">
+        <div class="field">
+          <label for="com-code">Código do Comunicado</label>
+          <input id="com-code" type="text" value="COM-2026-ALERTA" maxlength="40" required />
+        </div>
+        <div class="field">
+          <label for="com-title">Título</label>
+          <input
+            id="com-title"
+            type="text"
+            value="Alerta de Segurança: Domínio Falso Identificado"
+            maxlength="160"
+            required
+          />
+        </div>
+      </div>
+      <div class="field">
+        <label for="com-body">Mensagem Oficial ao Investidor</label>
+        <textarea id="com-body" maxlength="2000" required>Identificamos tentativa de imitação fora de glina.example. Não informe senhas, frases secretas nem assine aprovações ilimitadas.</textarea>
+      </div>
+      <button type="submit" class="btn">Assinar e Publicar Comunicado Oficial</button>
+    </form>
+    <p id="communique-issue-feedback" class="note" style="margin-top:0.65rem;"></p>
+  </section>
+
+  <Lina
+    text="Em um incidente real, primeiro isolamos e revogamos a versão no registro; depois publicamos um comunicado assinado para proteger o investidor."
+  />
 </BaseLayout>
+
+<script>
+  import { getApiBase } from "../lib/api";
+
+  const apiBase = getApiBase();
+
+  const statusNode = document.querySelector("#inc-status") as HTMLElement;
+  const timerNode = document.querySelector("#inc-timer") as HTMLElement;
+  const revokeNode = document.querySelector("#inc-revoke") as HTMLElement;
+  const stepsBox = document.querySelector("#playbook-steps") as HTMLElement;
+  const alertsBox = document.querySelector("#siem-alerts") as HTMLElement;
+  const eventsBox = document.querySelector("#siem-events") as HTMLElement;
+  const killForm = document.querySelector("#killswitch-form") as HTMLFormElement;
+  const tokenInput = document.querySelector("#admin-token") as HTMLInputElement;
+  const reasonInput = document.querySelector("#revoke-reason") as HTMLInputElement;
+  const feedbackNode = document.querySelector("#killswitch-feedback") as HTMLElement;
+
+  let startedAtIso: string | null = null;
+
+  function updateClock() {
+    if (!startedAtIso) {
+      timerNode.textContent = "00:00 / 30:00";
+      return;
+    }
+    const elapsedSec = Math.max(0, Math.floor((Date.now() - Date.parse(startedAtIso)) / 1000));
+    const mins = String(Math.floor(elapsedSec / 60)).padStart(2, "0");
+    const secs = String(elapsedSec % 60).padStart(2, "0");
+    timerNode.textContent = `${mins}:${secs} / 30:00`;
+  }
+
+  interface IncidentState {
+    status: string;
+    startedAt: string | null;
+    revokedOnChain: boolean;
+    revokedVersion: number | null;
+    steps: Array<{
+      id: string;
+      window: string;
+      title: string;
+      description: string;
+      completed: boolean;
+    }>;
+  }
+
+  async function refreshAll() {
+    try {
+      const [incRes, alertsRes, eventsRes] = await Promise.all([
+        fetch(`${apiBase}/incident`),
+        fetch(`${apiBase}/siem/alerts`),
+        fetch(`${apiBase}/siem/events`),
+      ]);
+      if (incRes.ok) {
+        const inc = (await incRes.json()) as IncidentState;
+        startedAtIso = inc.startedAt;
+        statusNode.textContent =
+          inc.status === "contained"
+            ? "Contido ✅"
+            : inc.status === "active_response"
+              ? "Resposta Ativa 🚨"
+              : "Monitorando 🛡️";
+        revokeNode.textContent = inc.revokedOnChain
+          ? `Revogada (v${inc.revokedVersion ?? 1}) ⛔`
+          : "Vigente (v1) ✅";
+        updateClock();
+
+        stepsBox.replaceChildren();
+        for (const step of inc.steps) {
+          const card = document.createElement("div");
+          card.className = "kpi-card";
+          card.style.marginBottom = "0.65rem";
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = step.completed ? "btn" : "btn btn-secondary";
+          btn.style.width = "100%";
+          btn.style.justifyContent = "flex-start";
+          btn.textContent = `${step.completed ? "✅ " : "⬜ "}${step.title}`;
+          btn.addEventListener("click", async () => {
+            await fetch(`${apiBase}/incident/steps/${encodeURIComponent(step.id)}/toggle`, {
+              method: "POST",
+            });
+            await refreshAll();
+          });
+
+          const desc = document.createElement("p");
+          desc.className = "note";
+          desc.style.margin = "0.4rem 0 0";
+          desc.textContent = step.description;
+
+          card.append(btn, desc);
+          stepsBox.append(card);
+        }
+      }
+
+      if (alertsRes.ok) {
+        const aData = (await alertsRes.json()) as {
+          alerts: Array<{ severity: string; title: string; description: string; eventCount: number }>;
+        };
+        alertsBox.replaceChildren();
+        if (aData.alerts.length === 0) {
+          const p = document.createElement("p");
+          p.className = "note";
+          p.textContent = "Nenhum alerta aberto no momento.";
+          alertsBox.append(p);
+        } else {
+          for (const al of aData.alerts) {
+            const box = document.createElement("div");
+            box.className = "result";
+            box.dataset.status = al.severity === "warning" ? "attention" : "danger";
+            box.style.marginTop = "0.5rem";
+            const h = document.createElement("h3");
+            h.textContent = `[${al.severity.toUpperCase()}] ${al.title} (${al.eventCount}x)`;
+            const p = document.createElement("p");
+            p.textContent = al.description;
+            box.append(h, p);
+            alertsBox.append(box);
+          }
+        }
+      }
+
+      if (eventsRes.ok) {
+        const eData = (await eventsRes.json()) as {
+          events: Array<{ type: string; severity: string; summary: string; createdAt: string }>;
+        };
+        eventsBox.replaceChildren();
+        for (const ev of eData.events.slice(0, 8)) {
+          const li = document.createElement("li");
+          li.textContent = `[${ev.severity}] ${ev.type}: ${ev.summary}`;
+          eventsBox.append(li);
+        }
+      }
+    } catch {
+      statusNode.textContent = "API Offline";
+    }
+  }
+
+  document.querySelector("#btn-start-drill")?.addEventListener("click", async () => {
+    await fetch(`${apiBase}/incident/drill/start`, { method: "POST" });
+    await refreshAll();
+  });
+
+  document.querySelector("#btn-reset-drill")?.addEventListener("click", async () => {
+    await fetch(`${apiBase}/incident/drill/reset`, { method: "POST" });
+    await refreshAll();
+  });
+
+  document.querySelector("#btn-sim-dos")?.addEventListener("click", async () => {
+    await fetch(`${apiBase}/siem/simulate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scenario: "dos_burst" }),
+    });
+    await refreshAll();
+  });
+
+  document.querySelector("#btn-sim-sqli")?.addEventListener("click", async () => {
+    await fetch(`${apiBase}/siem/simulate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scenario: "sqli_probe" }),
+    });
+    await refreshAll();
+  });
+
+  const loginForm = document.querySelector("#operator-login-form") as HTMLFormElement;
+  const opUserInput = document.querySelector("#op-username") as HTMLInputElement;
+  const opPassInput = document.querySelector("#op-password") as HTMLInputElement;
+  const opLoginFeedback = document.querySelector("#op-login-feedback") as HTMLElement;
+  const auditList = document.querySelector("#admin-audit-list") as HTMLElement;
+
+  async function refreshAudit() {
+    const token = tokenInput.value.trim();
+    auditList.replaceChildren();
+    if (!token) {
+      const li = document.createElement("li");
+      li.textContent = "Autentique como operador ou informe o token para ver a trilha de auditoria.";
+      auditList.append(li);
+      return;
+    }
+    const res = await fetch(`${apiBase}/admin/audit`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      const li = document.createElement("li");
+      li.textContent = `Não autorizado ou desativado (HTTP ${res.status}).`;
+      auditList.append(li);
+      return;
+    }
+    const data = (await res.json()) as {
+      entries: Array<{
+        actor: string;
+        role: string;
+        action: string;
+        targetVersion: number | null;
+        summary: string;
+        createdAt: string;
+      }>;
+    };
+    if (data.entries.length === 0) {
+      const li = document.createElement("li");
+      li.textContent = "Nenhuma ação registrada ainda.";
+      auditList.append(li);
+      return;
+    }
+    for (const item of data.entries.slice(0, 10)) {
+      const li = document.createElement("li");
+      li.textContent = `[${item.role}] ${item.actor} · ${item.action}${item.targetVersion ? ` (v${item.targetVersion})` : ""}: ${item.summary}`;
+      auditList.append(li);
+    }
+  }
+
+  loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = await fetch(`${apiBase}/admin/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        username: opUserInput.value.trim(),
+        password: opPassInput.value,
+      }),
+    });
+    const out = await res.json();
+    if (res.ok && out.token) {
+      tokenInput.value = out.token;
+      opPassInput.value = "";
+      opLoginFeedback.textContent = `Sessão ativa: ${out.username} (${out.role}).`;
+      await refreshAudit();
+    } else {
+      opLoginFeedback.textContent = `Falha no login (HTTP ${res.status}): ${out.error ?? "erro"}`;
+    }
+  });
+
+  document.querySelector("#btn-refresh-audit")?.addEventListener("click", () => {
+    void refreshAudit();
+  });
+
+  killForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = await fetch(`${apiBase}/admin/registry/revoke`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${tokenInput.value.trim()}`,
+      },
+      body: JSON.stringify({ reason: reasonInput.value.trim() }),
+    });
+    const body = await res.json();
+    feedbackNode.textContent = res.ok
+      ? `Kill-Switch acionado! Versão ${body.revokedVersion} revogada. Teste agora em "Isto é oficial?".`
+      : `Resposta HTTP ${res.status}: ${body.error ?? "erro"}`;
+    await Promise.all([refreshAll(), refreshAudit()]);
+  });
+
+  document.querySelector("#btn-publish-v2")?.addEventListener("click", async () => {
+    const token = tokenInput.value.trim();
+    const statusRes = await fetch(`${apiBase}/registry/status`);
+    if (!statusRes.ok) return;
+    const current = (await statusRes.json()) as {
+      version?: number;
+      issuedAt?: string;
+      validUntil?: string;
+      signer?: string;
+      entries?: Array<{ type: string; value: string; label: string; status: string }>;
+    };
+    const nextVersion = (current.version ?? 1) + 1;
+    const updatedEntries = (current.entries ?? []).map((entry) =>
+      entry.value === "aviso.glina.example" ? { ...entry, status: "revoked" } : entry,
+    );
+    const res = await fetch(`${apiBase}/admin/registry/publish`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        version: nextVersion,
+        issuedAt: current.issuedAt ?? "2026-01-15T12:00:00.000Z",
+        validUntil: current.validUntil ?? "2027-01-15T12:00:00.000Z",
+        entries: updatedEntries,
+        signer: current.signer ?? "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf",
+      }),
+    });
+    const out = await res.json();
+    feedbackNode.textContent = res.ok
+      ? `Versão v${out.version} publicada! Canal aviso.glina.example revogado nesta versão — confira em "Isto é oficial?".`
+      : `Resposta HTTP ${res.status}: ${out.error ?? "erro"}`;
+    await Promise.all([refreshAll(), refreshAudit()]);
+  });
+
+  document.querySelector("#btn-restore-demo")?.addEventListener("click", async () => {
+    const res = await fetch(`${apiBase}/admin/registry/restore`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${tokenInput.value.trim()}` },
+    });
+    feedbackNode.textContent = res.ok
+      ? "Estado de demonstração restaurado para vigente."
+      : `Resposta HTTP ${res.status}`;
+    await Promise.all([refreshAll(), refreshAudit()]);
+  });
+
+  const comForm = document.querySelector("#communique-issue-form") as HTMLFormElement;
+  const comCode = document.querySelector("#com-code") as HTMLInputElement;
+  const comTitle = document.querySelector("#com-title") as HTMLInputElement;
+  const comBody = document.querySelector("#com-body") as HTMLTextAreaElement;
+  const comFeedback = document.querySelector("#communique-issue-feedback") as HTMLElement;
+
+  comForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = await fetch(`${apiBase}/admin/communiques`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${tokenInput.value.trim()}`,
+      },
+      body: JSON.stringify({
+        code: comCode.value.trim(),
+        title: comTitle.value.trim(),
+        body: comBody.value.trim(),
+      }),
+    });
+    const out = await res.json();
+    comFeedback.textContent = res.ok
+      ? `Comunicado ${out.code} assinado em EIP-712 (${String(out.signature).slice(0, 18)}…) e publicado!`
+      : `Resposta HTTP ${res.status}: ${out.error ?? "erro"}`;
+    await refreshAudit();
+  });
+
+  setInterval(updateClock, 1000);
+  void refreshAll();
+  void refreshAudit();
+</script>

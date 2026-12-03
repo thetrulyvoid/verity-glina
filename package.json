@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Registro oficial fictício e verificador anti-golpe. Hacklab Glina 2026.",
+  "description": "Registro oficial fictício, verificador anti-golpe, Firewall Web3 e laboratório Red vs Blue. Hacklab Glina 2026.",
   "engines": {
-    "node": ">=24"
+    "node": ">=22"
   },
   "workspaces": [
     "apps/*",
@@ -21,6 +21,9 @@
     "typecheck": "npm run build -w @verity/shared && npm run build -w @verity/api && npm run typecheck --workspaces --if-present",
     "publish:local": "npm run publish:local -w @verity/contracts",
     "build": "npm run build -w @verity/shared && npm run build -w @verity/api && npm run build -w @verity/site",
+    "demo:check": "npm run lint && npm run typecheck && npm test && npm run build && npm run lab:verify -w @verity/lab && npm run ci:gates",
+    "demo:live": "node scripts/demo-live.mjs",
+    "ci:gates": "node scripts/ci-security-gates.mjs all",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

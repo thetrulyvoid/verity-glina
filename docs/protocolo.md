@@ -1,63 +1,44 @@
-# Protocolo do registro oficial
+# Protocolo de Verificação e Selos Oficiais — Verity Glina
 
-Regras fechadas. O cenário é fictício. A API ainda não aplica todas estas regras na consulta.
+Cenário fictício (Hacklab Glina 2026 — Desafio 10). O objetivo deste protocolo é permitir que qualquer investidor verifique **em até 10 segundos** se uma mensagem, link, carteira, documento PDF, áudio ou assessor em ligação pertence à Glina.
 
-## Papéis
+## 1. Papéis On-Chain (`AccessControl`)
 
-Há três papéis. A conta administradora pode acumular os outros dois. O contrato mesmo assim exige o papel certo em cada ação.
+Há três papéis no contrato [`RegistroOficial.sol`](../contracts/contracts/RegistroOficial.sol). A conta administradora pode acumular os outros dois, mas cada ação exige o papel certo:
 
-| Papel                         | O que faz                                                                                                                 |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Administrador                 | Concede e retira os outros papéis. Não publica e não assina só por ser administrador.                                     |
-| Assinatura (`SIGNER_ROLE`)    | Assina o documento da lista. O endereço fica no campo `signer`.                                                           |
-| Publicação (`PUBLISHER_ROLE`) | Grava na cadeia o hash de um documento. Só pode nomear um `signer` que tenha o papel de assinatura na hora da publicação. |
+| Papel | O que faz |
+| --- | --- |
+| Administrador (`DEFAULT_ADMIN_ROLE`) | Concede e retira os outros papéis. Não publica e não assina só por ser administrador. |
+| Assinatura (`SIGNER_ROLE`) | Assina o documento JSON da lista oficial. O endereço fica no campo `signer`. |
+| Publicação (`PUBLISHER_ROLE`) | Grava na cadeia o hash de um documento e só pode nomear um `signer` que possua `SIGNER_ROLE`. |
 
-Quem assina e quem publica podem ser contas diferentes. As duas precisam concordar: a assinatura prende o conteúdo, a publicação prende o hash.
+Quem assina e quem publica podem ser contas distintas. As duas precisam concordar: a assinatura prende o conteúdo da lista, e a publicação prende o hash `keccak256` na blockchain.
 
-## O que é assinado
+## 2. O que é assinado e canonicalizado
 
-O documento JSON traz `version`, `issuedAt`, `validUntil`, `entries`, `signer` e `signature`.
+- O documento JSON traz `version`, `issuedAt`, `validUntil`, `entries[]`, `signer` e `signature`.
+- Entra no hash tudo isso, exceto `signature`. As chaves são ordenadas recursivamente em todos os níveis, preservando a ordem de `entries[]`, e o hash é `keccak256` dos bytes UTF-8.
+- `issuedAt` e `validUntil` são instantes ISO-8601 em segundos inteiros (compatíveis com `uint64 validUntil` em Unix seconds na cadeia).
+- A assinatura do registro é EIP-191 sobre os 32 bytes do hash (`personal_sign` do hash cru, 65 bytes), verificada por `recoverRegistrySigner` e `assessCommitment`.
 
-Entra no hash tudo isso, menos `signature`. O JSON canônico ordena as chaves em todos os níveis e preserva a ordem das entradas. O hash é `keccak256` desses bytes UTF-8.
+## 3. Duas Revogações (Entrada vs Versão)
 
-`issuedAt` e `validUntil` são instantes ISO-8601 em segundos inteiros. A cadeia guarda `validUntil` como Unix em segundos. Os dois valores têm de ser o mesmo instante.
+- **Entrada revogada (`status: "revoked"` no documento):** apenas aquele canal/domínio saiu da lista. As demais entradas ativas da mesma versão continuam oficiais.
+- **Versão revogada (`revoke(version, reason)` no contrato):** freio de emergência (Kill-Switch). Retira a versão inteira de circulação e rebaixa todas as consultas dessa versão para `cannot_confirm`.
 
-A assinatura é EIP-191 sobre os 32 bytes do hash (`personal_sign` do hash cru, com o prefixo Ethereum). Ela tem 65 bytes. Ela confere quando o endereço recuperado é o `signer`.
+## 4. Os Três Estados do Verificador
 
-## O que vai para a cadeia
+O verificador **nunca** exibe "seguro" ou "golpe comprovado". Ele responde exclusivamente em três estados auditáveis:
 
-O contrato não guarda a lista. Para cada versão ele guarda:
+| Estado | Significado | Ação recomendada ao investidor |
+| --- | --- | --- |
+| `recognized` | Versão utilizável (assinatura válida, hash e validade conferindo, não revogada) e entrada igual com `status: "active"`. | Prosseguir conferindo os caracteres e o contexto da solicitação. |
+| `not_recognized` | Versão utilizável com entrada ausente, `status: "revoked"` ou sinais de imitação (homógrafo, typosquatting, engenharia social). | Parar imediatamente. Não clicar, não enviar dados e não assinar transações. |
+| `cannot_confirm` | Versão revogada on-chain, fora da validade, assinatura inválida, hash divergente ou texto genérico sem identificador. | Não assumir que é oficial; consultar diretamente `https://glina.example/comunicados`. |
 
-- o hash
-- a validade em segundos
-- o endereço de quem assinou
-- se a versão foi revogada, e o motivo de até 280 bytes
+## 5. Selos Anti-Impersonation, Forense Client-Side e Firewall Web3
 
-A lista, os rótulos e a assinatura ficam fora da cadeia. O hash compromete esse conteúdo: outro JSON não produz o mesmo hash.
-
-## Duas revogações
-
-Elas não fazem a mesma coisa.
-
-- **Entrada revogada** (`status: "revoked"` no documento). Aquele canal saiu da lista. A versão continua utilizável, e as outras entradas ativas continuam oficiais. É assim que um domínio antigo deixa de ser oficial sem apagar o restante.
-- **Versão revogada** (`revoke` no contrato). A publicação inteira foi retirada. Nada daquela versão pode ser tratado como oficial, nem uma entrada ativa. O registro continua legível. Isso é o freio de emergência, não o jeito normal de aposentar um canal.
-
-Uma versão nova é o caminho normal de atualizar a lista.
-
-Uma entrada só pode ser tratada como oficial quando as duas coisas são verdade: a versão está utilizável (assinatura válida, hash igual ao da cadeia, mesmo assinante, mesma validade, dentro do prazo, não revogada) e o `status` da entrada é `active`.
-
-## O que o verificador deve concluir
-
-| Situação                                                                           | Resposta         |
-| ---------------------------------------------------------------------------------- | ---------------- |
-| Versão utilizável e entrada ativa igual                                            | `recognized`     |
-| Versão utilizável e entrada revogada, ausente ou só parecida                       | `not_recognized` |
-| Versão revogada, fora do prazo, assinatura inválida ou hash diferente do publicado | `cannot_confirm` |
-
-A resposta não usa “seguro” nem “golpe comprovado”.
-
-## O que ainda não está ligado
-
-O `POST /verify` ainda lê o arquivo de exemplo e não consulta o contrato. O arquivo de exemplo já segue este protocolo: está assinado pela chave fictícia `0x0000…0001` do `.env.example`, que não é uma carteira de verdade.
-
-O operador publica com `npm run publish:local`. O comando lê a lista, assina, grava a versão no SQLite e chama `publish` com o hash na rede simulada do Hardhat. A Sepolia continua só no script de implantação, até haver URL e chave de teste no `.env`. A rota `/admin` ainda não publica.
+1. **Comunicados Oficiais Assinados (`OfficialCommunique` EIP-712):** comunicados assinados vinculados à versão do registro (`COM-YYYY-NNN`).
+2. **Handshake Anti-Deepfake para Ligações e Áudios (`AdvisorSessionHandshake` EIP-712):** código dinâmico curto (`GLINA-XXXX`) + QR Code SVG válido por **120 segundos** para o investidor validar o assessor ao vivo.
+3. **Auditoria Forense Client-Side de PDFs e Áudios (Zero Upload):** calcula `SHA-256` via Web Crypto API no navegador e inspeciona metadados (`/JS`/`/OpenAction`, `/ModDate`, encoders/marcadores de síntese, blocos **C2PA/JUMBF**) sem enviar o arquivo sensível ao servidor.
+4. **Firewall Web3 Pré-Assinatura:** decodifica calldata (incluindo `multicall` recursivo) e EIP-712 (`Permit`), simula saldo/permissões Antes vs Depois e exibe resumo da **Lina** (`baixo`, `atenção`, `perigo`).

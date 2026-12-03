@@ -9,12 +9,15 @@
     "test": "hardhat test",
     "pretypecheck": "npm run build -w @verity/shared && npm run build -w @verity/api",
     "typecheck": "hardhat compile && tsc -p tsconfig.json --noEmit",
+    "node:local": "hardhat node --hostname 127.0.0.1 --port 8545",
     "prepublish:local": "npm run build -w @verity/shared && npm run build -w @verity/api",
     "publish:local": "hardhat run scripts/publish-local.ts",
+    "bootstrap:local": "hardhat run scripts/bootstrap-local.ts --network localhost",
     "deploy:sepolia": "hardhat run scripts/deploy-sepolia.ts --network sepolia"
   },
   "dependencies": {
-    "@openzeppelin/contracts": "5.6.1"
+    "@openzeppelin/contracts": "5.6.1",
+    "@verity/shared": "0.1.0"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-ignition": "3.1.10",
@@ -29,7 +32,6 @@
     "@nomicfoundation/ignition-core": "3.1.12",
     "@types/node": "24.19.4",
     "@verity/api": "0.1.0",
-    "@verity/shared": "0.1.0",
     "dotenv": "18.0.10",
     "hardhat": "3.23.0",
     "typescript": "6.0.3",

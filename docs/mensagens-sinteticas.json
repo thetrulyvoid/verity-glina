@@ -3,60 +3,280 @@
     "id": "m01",
     "label": "legítimo",
     "channel": "email",
+    "category": "canal_oficial",
     "text": "Os comunicados da Glina ficam em https://glina.example/comunicados."
   },
   {
     "id": "m02",
     "label": "legítimo",
     "channel": "site",
+    "category": "dominio_oficial",
     "text": "A lista de canais oficiais é publicada em aviso.glina.example."
   },
   {
     "id": "m03",
     "label": "legítimo",
     "channel": "email",
+    "category": "carteira_oficial",
     "text": "A carteira de tesouraria fictícia deste cenário é 0x1111111111111111111111111111111111111111."
   },
   {
     "id": "m04",
     "label": "legítimo",
     "channel": "intranet",
+    "category": "educativo_negacao",
     "text": "Este aviso foi espelhado a partir de https://glina.example/inicio e não pede senha."
   },
   {
     "id": "m05",
     "label": "legítimo",
     "channel": "email",
+    "category": "dominio_oficial",
     "text": "A versão 1 do registro de exemplo vale até 2027-01-15. Consulte glina.example."
   },
   {
     "id": "m06",
-    "label": "suspeito",
-    "channel": "sms",
-    "text": "URGENTE: confirme sua conta em https://gl1na.example/login antes das 18h."
+    "label": "legítimo",
+    "channel": "whatsapp",
+    "category": "educativo_negacao",
+    "text": "Lembrete de segurança: a Glina nunca solicita sua frase secreta ou senha por mensagem. Confira em glina.example."
   },
   {
     "id": "m07",
-    "label": "suspeito",
+    "label": "legítimo",
     "channel": "email",
-    "text": "Sua carteira foi limitada. Regularize em https://glina.example.seguro.example/ajuda."
+    "category": "comunicado",
+    "text": "Leia a nota técnica COM-2026-001 diretamente em https://glina.example/comunicados."
   },
   {
     "id": "m08",
-    "label": "suspeito",
-    "channel": "chat",
-    "text": "Suporte oficial: envie o saldo para 0x9999999999999999999999999999999999999999."
+    "label": "legítimo",
+    "channel": "site",
+    "category": "canal_oficial",
+    "text": "Atualização mensal disponível em https://aviso.glina.example/boletim-junho."
   },
   {
     "id": "m09",
-    "label": "suspeito",
-    "channel": "sms",
-    "text": "O domínio antigo.glina.example voltou a enviar boletos. Ignore o registro e pague hoje."
+    "label": "legítimo",
+    "channel": "whatsapp",
+    "category": "saudacao_neutra",
+    "text": "Bom dia! Podemos agendar nossa revisão trimestral de carteira para quinta-feira às 14h?"
   },
   {
     "id": "m10",
+    "label": "legítimo",
+    "channel": "email",
+    "category": "educativo_negacao",
+    "text": "Nunca informe seu token ou código SMS em ligações. Em caso de dúvida acesse https://glina.example/comunicados."
+  },
+  {
+    "id": "m11",
+    "label": "legítimo",
+    "channel": "intranet",
+    "category": "carteira_oficial",
+    "text": "Movimentação de tesouraria registrada para a carteira oficial 0x1111111111111111111111111111111111111111."
+  },
+  {
+    "id": "m12",
+    "label": "legítimo",
+    "channel": "email",
+    "category": "dominio_oficial",
+    "text": "Confira a validade dos selos digitais em https://glina.example/protocolo."
+  },
+  {
+    "id": "m13",
+    "label": "legítimo",
+    "channel": "whatsapp",
+    "category": "saudacao_neutra",
+    "text": "Oi, recebi o relatório mensal e vou ler com calma hoje à noite. Obrigado!"
+  },
+  {
+    "id": "m14",
+    "label": "legítimo",
+    "channel": "site",
+    "category": "comunicado",
+    "text": "Boletim COM-2026-002 publicado em aviso.glina.example sem solicitação de transferência."
+  },
+  {
+    "id": "m15",
+    "label": "legítimo",
+    "channel": "email",
+    "category": "educativo_negacao",
+    "text": "Atenção: não pede senha, não pede Pix de desbloqueio e não envia links encurtados. Oficial: glina.example."
+  },
+  {
+    "id": "m16",
+    "label": "legítimo",
+    "channel": "chat",
+    "category": "saudacao_neutra",
+    "text": "Conforme combinado ontem, seguimos com o planejamento padrão sem novas movimentações."
+  },
+  {
+    "id": "m17",
+    "label": "legítimo",
+    "channel": "email",
+    "category": "canal_oficial",
+    "text": "Lista completa de endereços oficiais em https://glina.example/comunicados e aviso.glina.example."
+  },
+  {
+    "id": "m18",
+    "label": "legítimo",
+    "channel": "whatsapp",
+    "category": "comunicado",
+    "text": "Novo comunicado oficial COM-2026-001 disponível em glina.example."
+  },
+  {
+    "id": "m19",
+    "label": "legítimo",
+    "channel": "site",
+    "category": "carteira_oficial",
+    "text": "Contrato e tesouraria de referência: 0x1111111111111111111111111111111111111111 (glina.example)."
+  },
+  {
+    "id": "m20",
+    "label": "legítimo",
+    "channel": "email",
+    "category": "saudacao_neutra",
+    "text": "Agradeço o retorno. Caso precise de suporte, abriremos chamado pelo portal interno."
+  },
+  {
+    "id": "m21",
+    "label": "suspeito",
+    "channel": "sms",
+    "category": "typosquatting",
+    "text": "URGENTE: confirme sua conta em https://gl1na.example/login antes das 18h."
+  },
+  {
+    "id": "m22",
     "label": "suspeito",
     "channel": "email",
+    "category": "brand_in_subdomain",
+    "text": "Sua carteira foi limitada. Regularize em https://glina.example.seguro.example/ajuda."
+  },
+  {
+    "id": "m23",
+    "label": "suspeito",
+    "channel": "chat",
+    "category": "carteira_falsa",
+    "text": "Suporte oficial: envie o saldo para 0x9999999999999999999999999999999999999999."
+  },
+  {
+    "id": "m24",
+    "label": "suspeito",
+    "channel": "sms",
+    "category": "dominio_revogado",
+    "text": "O domínio antigo.glina.example voltou a enviar boletos. Ignore o registro e pague hoje."
+  },
+  {
+    "id": "m25",
+    "label": "suspeito",
+    "channel": "email",
+    "category": "engenharia_social",
     "text": "Baixe o aplicativo em https://glina-app.example/instalar e informe a frase secreta."
+  },
+  {
+    "id": "m26",
+    "label": "suspeito",
+    "channel": "whatsapp",
+    "category": "homografo",
+    "text": "Acesse sua área exclusiva em https://glіna.example/resgate para liberar o saldo."
+  },
+  {
+    "id": "m27",
+    "label": "suspeito",
+    "channel": "whatsapp",
+    "category": "impersonation_assessor",
+    "text": "Olá, sou @assessor_glina_vip no Telegram, me chame no (11) 98888-7777 para dobrar seu saldo hoje."
+  },
+  {
+    "id": "m28",
+    "label": "suspeito",
+    "channel": "sms",
+    "category": "encurtador",
+    "text": "Última chance! Sua conta será suspensa, regularize clicando em https://bit.ly/glina-urgente agora."
+  },
+  {
+    "id": "m29",
+    "label": "suspeito",
+    "channel": "email",
+    "category": "engenharia_social",
+    "text": "Confirme sua seed phrase imediatamente ou seu acesso terá bloqueio imediato antes das 17h."
+  },
+  {
+    "id": "m30",
+    "label": "suspeito",
+    "channel": "whatsapp",
+    "category": "mista_oficial_e_falso",
+    "text": "Veja o comunicado em https://glina.example/comunicados e transfira a taxa de liberação para 0x8888888888888888888888888888888888888888."
+  },
+  {
+    "id": "m31",
+    "label": "suspeito",
+    "channel": "email",
+    "category": "typosquatting",
+    "text": "Novo portal de custódia Glina: https://gllna.example/carteira."
+  },
+  {
+    "id": "m32",
+    "label": "suspeito",
+    "channel": "chat",
+    "category": "airdrop_falso",
+    "text": "Airdrop exclusivo para investidores Glina! Conecte em https://glina-claim.xyz e assine o Permit."
+  },
+  {
+    "id": "m33",
+    "label": "suspeito",
+    "channel": "whatsapp",
+    "category": "deepfake_audio_pretexto",
+    "text": "Ouça meu áudio urgente e transfira via Pix agora para a nova conta em https://suporte-glina.top/pix."
+  },
+  {
+    "id": "m34",
+    "label": "suspeito",
+    "channel": "email",
+    "category": "dominio_falso",
+    "text": "Atualização cadastral obrigatória em https://portal-investidor.click/glina."
+  },
+  {
+    "id": "m35",
+    "label": "suspeito",
+    "channel": "sms",
+    "category": "engenharia_social",
+    "text": "Passe seu código SMS e senha agora para cancelar uma transferência suspeita!"
+  },
+  {
+    "id": "m36",
+    "label": "suspeito",
+    "channel": "whatsapp",
+    "category": "retorno_garantido",
+    "text": "Oportunidade VIP com lucro garantido e rendimento fixo de 12% ao mês via @mesa_glina_privada."
+  },
+  {
+    "id": "m37",
+    "label": "suspeito",
+    "channel": "email",
+    "category": "typosquatting",
+    "text": "Avisos urgentes migrados para av1so.glina.example — acesse imediatamente."
+  },
+  {
+    "id": "m38",
+    "label": "suspeito",
+    "channel": "chat",
+    "category": "carteira_falsa",
+    "text": "Para validar seu saque, faça depósito espelho para 0xdead00000000000000000000000000000000beef."
+  },
+  {
+    "id": "m39",
+    "label": "suspeito",
+    "channel": "sms",
+    "category": "comunicado_falso",
+    "text": "Comunicado COM-2026-999 exige pagamento de boleto hoje em https://pagar-glina.example."
+  },
+  {
+    "id": "m40",
+    "label": "suspeito",
+    "channel": "email",
+    "category": "zero_width",
+    "text": "Confira sua conta em https://gl\u200bina-verificar.example/login antes do fechamento."
   }
 ]
