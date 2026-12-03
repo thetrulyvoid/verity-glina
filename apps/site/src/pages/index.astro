@@ -499,6 +499,41 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     hashP.textContent = `SHA-256 (calculado no navegador): ${report.sha256} · Tipo: ${report.container} · Bytes: ${report.byteLength}`;
     forensicOutput.append(hashP);
 
+    const badgeRow = document.createElement("div");
+    badgeRow.className = "btn-row";
+    badgeRow.style.marginBottom = "0.75rem";
+    const hasModified = report.signals.some((s) => s.id === "pdf_modified_after_creation");
+    const hasSynth = report.signals.some((s) => s.id === "audio_synth_metadata_marker");
+    const forensicBadges: Array<{ label: string; tone: string }> = [
+      {
+        label: `Hash Oficial: ${apiStatus === "recognized" ? "Confirmado ✅" : "Não listado ❌"}`,
+        tone: apiStatus === "recognized" ? "low" : "danger",
+      },
+      {
+        label:
+          report.fileType === "pdf"
+            ? `Scripts /JS: ${report.hasEmbeddedScriptsOrActions ? "Detectado ⚠️" : "Limpo ✅"}`
+            : `Marcador IA/Síntese: ${hasSynth ? "Detectado ⚠️" : "Ausente"}`,
+        tone: report.hasEmbeddedScriptsOrActions || hasSynth ? "danger" : "low",
+      },
+      {
+        label: `Edição Posterior: ${hasModified ? "ModDate ≠ CreationDate ⚠️" : "Sem divergência"}`,
+        tone: hasModified ? "attention" : "info",
+      },
+      {
+        label: `Proveniência C2PA: ${report.hasC2paManifest ? "Presente ✅" : "Não encontrada"}`,
+        tone: report.hasC2paManifest ? "low" : "info",
+      },
+    ];
+    for (const b of forensicBadges) {
+      const pill = document.createElement("span");
+      pill.className = "badge-pill";
+      pill.dataset.tone = b.tone;
+      pill.textContent = b.label;
+      badgeRow.append(pill);
+    }
+    forensicOutput.append(badgeRow);
+
     const ul = document.createElement("ul");
     for (const sig of report.signals) {
       const li = document.createElement("li");

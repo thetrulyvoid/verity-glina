@@ -84,6 +84,38 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     <p id="killswitch-feedback" class="note" style="margin-top:0.65rem;"></p>
   </section>
 
+  <section class="panel">
+    <h2>Emitir Alerta Oficial Assinado EIP-712 (5–15 min · <code>POST /admin/communiques</code>)</h2>
+    <p class="note">
+      Usa o mesmo <code>ADMIN_TOKEN</code> acima. O comunicado assinado fica imediatamente visível
+      na aba <em>Comunicados Assinados</em> da página inicial.
+    </p>
+    <form id="communique-issue-form">
+      <div class="grid-2">
+        <div class="field">
+          <label for="com-code">Código do Comunicado</label>
+          <input id="com-code" type="text" value="COM-2026-ALERTA" maxlength="40" required />
+        </div>
+        <div class="field">
+          <label for="com-title">Título</label>
+          <input
+            id="com-title"
+            type="text"
+            value="Alerta de Segurança: Domínio Falso Identificado"
+            maxlength="160"
+            required
+          />
+        </div>
+      </div>
+      <div class="field">
+        <label for="com-body">Mensagem Oficial ao Investidor</label>
+        <textarea id="com-body" maxlength="2000" required>Identificamos tentativa de imitação fora de glina.example. Não informe senhas, frases secretas nem assine aprovações ilimitadas.</textarea>
+      </div>
+      <button type="submit" class="btn">Assinar e Publicar Comunicado Oficial</button>
+    </form>
+    <p id="communique-issue-feedback" class="note" style="margin-top:0.65rem;"></p>
+  </section>
+
   <Lina
     text="Em um incidente real, primeiro isolamos e revogamos a versão no registro; depois publicamos um comunicado assinado para proteger o investidor."
   />
@@ -278,6 +310,32 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       ? "Estado de demonstração restaurado para vigente (v1)."
       : `Resposta HTTP ${res.status}`;
     await refreshAll();
+  });
+
+  const comForm = document.querySelector("#communique-issue-form") as HTMLFormElement;
+  const comCode = document.querySelector("#com-code") as HTMLInputElement;
+  const comTitle = document.querySelector("#com-title") as HTMLInputElement;
+  const comBody = document.querySelector("#com-body") as HTMLTextAreaElement;
+  const comFeedback = document.querySelector("#communique-issue-feedback") as HTMLElement;
+
+  comForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = await fetch(`${apiBase}/admin/communiques`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${tokenInput.value.trim()}`,
+      },
+      body: JSON.stringify({
+        code: comCode.value.trim(),
+        title: comTitle.value.trim(),
+        body: comBody.value.trim(),
+      }),
+    });
+    const out = await res.json();
+    comFeedback.textContent = res.ok
+      ? `Comunicado ${out.code} assinado em EIP-712 (${String(out.signature).slice(0, 18)}…) e publicado!`
+      : `Resposta HTTP ${res.status}: ${out.error ?? "erro"}`;
   });
 
   setInterval(updateClock, 1000);
