@@ -1,4 +1,4 @@
-import type { RegistryEntry, SignedRegistry, VerifyRequest } from "./registry.js";
+import type { RegistryEntry, RegistryEntryType, SignedRegistry, VerifyRequest } from "./registry.js";
 import type {
   BenchmarkCase,
   BenchmarkCaseResult,
@@ -10,8 +10,7 @@ import type {
   VerifyStatus,
 } from "./response.js";
 
-const CONFUSABLE_MAP: Record<string, string> = {
-  // Cirílico
+const CONFUSABLE_MAP: Readonly<Record<string, string>> = {
   "\u0430": "a",
   "\u0435": "e",
   "\u0456": "i",
@@ -33,14 +32,12 @@ const CONFUSABLE_MAP: Record<string, string> = {
   "\u0421": "c",
   "\u0422": "t",
   "\u0425": "x",
-  // Grego
   "\u03b1": "a",
   "\u03b5": "e",
   "\u03b9": "i",
   "\u03bf": "o",
   "\u03c1": "p",
   "\u03c5": "u",
-  // Leetspeak
   "0": "o",
   "1": "l",
   "3": "e",
@@ -69,6 +66,44 @@ export interface VerifyEngineOptions {
   signatureValid?: boolean;
   onChainProof?: OnChainProof;
   linaExplanation?: string;
+}
+
+export interface RegistryIndex {
+  byTypeAndValue: Map<RegistryEntryType, Map<string, RegistryEntry>>;
+  officialDomains: string[];
+}
+
+export function buildRegistryIndex(registry: SignedRegistry): RegistryIndex {
+  const byTypeAndValue = new Map<RegistryEntryType, Map<string, RegistryEntry>>();
+  const officialDomains: string[] = [];
+
+  for (const entry of registry.entries) {
+    let bucket = byTypeAndValue.get(entry.type);
+    if (!bucket) {
+      bucket = new Map();
+      byTypeAndValue.set(entry.type, bucket);
+    }
+    const key = normalizeEntryValue(entry.type, entry.value);
+    bucket.set(key, entry);
+    if (entry.type === "domain") {
+      officialDomains.push(key);
+    }
+  }
+
+  return { byTypeAndValue, officialDomains };
+}
+
+function normalizeEntryValue(type: RegistryEntryType, value: string): string {
+  if (type === "wallet" || type === "domain" || type === "advisor") {
+    return value.toLowerCase();
+  }
+  if (type === "artifact_hash") {
+    return value.toLowerCase().replace(/^0x/, "");
+  }
+  if (type === "communique") {
+    return value.toUpperCase();
+  }
+  return value;
 }
 
 export function stripZeroWidth(value: string): string {
@@ -125,28 +160,42 @@ export function normalizeArtifactHash(input: string): string | null {
   return /^[a-f0-9]{64}$/.test(value) ? value : null;
 }
 
-export function damerauLevenshtein(left: string, right: string): number {
-  const a = left;
-  const b = right;
-  const m = a.length;
-  const n = b.length;
+/**
+ * Bounded Damerau-Levenshtein using O(n) rolling rows and early termination.
+ */
+export function damerauLevenshtein(left: string, right: string, maxDistance = 1): number {
+  const m = left.length;
+  const n = right.length;
+  if (Math.abs(m - n) > maxDistance) return maxDistance + 1;
   if (m === 0) return n;
   if (n === 0) return m;
-  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
-  for (let i = 0; i <= m; i += 1) dp[i]![0] = i;
-  for (let j = 0; j <= n; j += 1) dp[0]![j] = j;
+
+  let prevPrev = new Array<number>(n + 1).fill(0);
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  let curr = new Array<number>(n + 1).fill(0);
 
   for (let i = 1; i <= m; i += 1) {
+    curr[0] = i;
+    let rowMin = i;
     for (let j = 1; j <= n; j += 1) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      let val = Math.min(dp[i - 1]![j]! + 1, dp[i]![j - 1]! + 1, dp[i - 1]![j - 1]! + cost);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
-        val = Math.min(val, dp[i - 2]![j - 2]! + cost);
+      const cost = left[i - 1] === right[j - 1] ? 0 : 1;
+      let val = Math.min(prev[j]! + 1, curr[j - 1]! + 1, prev[j - 1]! + cost);
+      if (i > 1 && j > 1 && left[i - 1] === right[j - 2] && left[i - 2] === right[j - 1]) {
+        val = Math.min(val, prevPrev[j - 2]! + cost);
       }
-      dp[i]![j] = val;
+      curr[j] = val;
+      if (val < rowMin) rowMin = val;
     }
+    if (rowMin > maxDistance) {
+      return maxDistance + 1;
+    }
+    const tmp = prevPrev;
+    prevPrev = prev;
+    prev = curr;
+    curr = tmp;
   }
-  return dp[m]![n]!;
+
+  return prev[n]!;
 }
 
 export function isLookalikeDomain(input: string, official: string): {
@@ -155,29 +204,25 @@ export function isLookalikeDomain(input: string, official: string): {
 } {
   const inputHost = stripZeroWidth(input).toLowerCase();
   const officialHost = official.toLowerCase();
-  if (inputHost === officialHost) {
-    return { matched: false };
-  }
+  if (inputHost === officialHost) return { matched: false };
+
   if (inputHost.endsWith(`.${officialHost}`)) {
-    // Subdomínio legítimo só se estiver explicitamente cadastrado como entrada ativa
     return { matched: true, reason: `Subdomínio não listado derivado de ${officialHost}.` };
   }
-  const { folded } = foldConfusables(inputHost);
+  const inputFolded = foldConfusables(inputHost).folded;
   const officialFolded = foldConfusables(officialHost).folded;
-  if (folded === officialFolded) {
+  if (inputFolded === officialFolded) {
     return { matched: true, reason: `Troca de caracteres confundíveis imitando ${officialHost}.` };
+  }
+  if (damerauLevenshtein(inputFolded, officialFolded, 1) <= 1) {
+    return { matched: true, reason: `Diferença de 1 caractere em relação a ${officialHost}.` };
   }
   const inputStem = inputHost.split(".")[0] ?? inputHost;
   const officialStem = officialHost.split(".")[0] ?? officialHost;
-  const distFull = damerauLevenshtein(folded, officialFolded);
-  if (distFull <= 1) {
-    return { matched: true, reason: `Diferença de 1 caractere em relação a ${officialHost}.` };
-  }
-  const distStem = damerauLevenshtein(
-    foldConfusables(inputStem).folded,
-    foldConfusables(officialStem).folded,
-  );
-  if (officialStem.length >= 4 && distStem <= 1) {
+  if (
+    officialStem.length >= 4 &&
+    damerauLevenshtein(foldConfusables(inputStem).folded, foldConfusables(officialStem).folded, 1) <= 1
+  ) {
     return { matched: true, reason: `Nome parecido com ${officialHost} (possível typosquatting).` };
   }
   if (officialHost.length >= 8 && inputHost.includes(officialHost)) {
@@ -195,32 +240,24 @@ export function isLookalikeDomain(input: string, official: string): {
   return { matched: false };
 }
 
-export function extractTargetsFromMessage(text: string): Array<{
+export interface ExtractedTarget {
   kind: "domain" | "wallet" | "communique" | "handle" | "phone";
   raw: string;
   normalized: string;
-}> {
-  const cleaned = stripZeroWidth(text);
-  const targets: Array<{
-    kind: "domain" | "wallet" | "communique" | "handle" | "phone";
-    raw: string;
-    normalized: string;
-  }> = [];
+}
 
-  const wallets = cleaned.match(/0x[a-fA-F0-9]{40}/g) ?? [];
-  for (const wallet of wallets) {
+export function extractTargetsFromMessage(text: string): ExtractedTarget[] {
+  const cleaned = stripZeroWidth(text);
+  const targets: ExtractedTarget[] = [];
+
+  for (const wallet of cleaned.match(/0x[a-fA-F0-9]{40}/g) ?? []) {
     targets.push({ kind: "wallet", raw: wallet, normalized: wallet.toLowerCase() });
   }
-
-  const urls = cleaned.match(/https?:\/\/[^\s<>"']+/gi) ?? [];
-  for (const url of urls) {
+  for (const url of cleaned.match(/https?:\/\/[^\s<>"']+/gi) ?? []) {
     const trimmedUrl = url.replace(/[),.;!?]+$/, "");
     const host = normalizeDomain(trimmedUrl);
-    if (host) {
-      targets.push({ kind: "domain", raw: trimmedUrl, normalized: host });
-    }
+    if (host) targets.push({ kind: "domain", raw: trimmedUrl, normalized: host });
   }
-
   const bareDomains =
     cleaned.match(
       /(?<![@/])\b(?:[\p{L}0-9-]+\.)+(?:example|com|br|org|net|io|app|xyz|top|click|invalid|info|co)\b(?:\.br)?/giu,
@@ -229,25 +266,19 @@ export function extractTargetsFromMessage(text: string): Array<{
     const normalized = normalizeDomain(domain) ?? domain.toLowerCase();
     targets.push({ kind: "domain", raw: domain, normalized });
   }
-
-  const communiques = cleaned.match(/\bCOM-\d{4}-\d{3,6}\b/gi) ?? [];
-  for (const code of communiques) {
+  for (const code of cleaned.match(/\bCOM-\d{4}-\d{3,6}\b/gi) ?? []) {
     targets.push({ kind: "communique", raw: code, normalized: code.toUpperCase() });
   }
-
-  const handles = cleaned.match(/(?:^|\s)(@[a-zA-Z0-9_.]{3,40})\b/g) ?? [];
-  for (const rawMatch of handles) {
+  for (const rawMatch of cleaned.match(/(?:^|\s)(@[a-zA-Z0-9_.]{3,40})\b/g) ?? []) {
     const handle = rawMatch.trim();
     targets.push({ kind: "handle", raw: handle, normalized: handle.toLowerCase() });
   }
-
   const phones =
     cleaned.match(
       /(?<![a-zA-Z0-9x])(?:\+55\s?)?(?:\(\d{2}\)\s?|\d{2}\s)(?:9\d{4}|\d{4})[-\s]\d{4}(?![a-zA-Z0-9])/g,
     ) ?? [];
   for (const phone of phones) {
-    const digits = phone.replace(/\D/g, "");
-    targets.push({ kind: "phone", raw: phone.trim(), normalized: digits });
+    targets.push({ kind: "phone", raw: phone.trim(), normalized: phone.replace(/\D/g, "") });
   }
 
   const seen = new Set<string>();
@@ -263,7 +294,6 @@ export function detectSocialEngineering(text: string): Heuristic[] {
   const heuristics: Heuristic[] = [];
   const lower = stripZeroWidth(text).toLowerCase();
 
-  // Negation-aware check for credential requests (avoids false positives on "não pede senha")
   const hasNegatedCredentialWarning =
     /\b(?:n[aã]o|nunca|jamais)\s+(?:pede|pedimos|solicita|solicitamos|compartilhe|informe|envie)\b[^.!?]{0,40}\b(?:senha|frase secreta|seed|chave privada|token)\b/i.test(
       lower,
@@ -317,150 +347,187 @@ export function detectSocialEngineering(text: string): Heuristic[] {
   return heuristics;
 }
 
-export function verifyAgainstRegistry(
-  input: VerifyRequest,
+function buildVerifyResponse(
+  registry: SignedRegistry,
+  checkedAt: string,
+  status: VerifyStatus,
+  reasons: string[],
+  heuristics: Heuristic[],
+  options: VerifyEngineOptions,
+  extractedEntities?: ExtractedEntity[],
+): VerifyResponse {
+  return {
+    status,
+    reasons,
+    registryVersion: registry.version,
+    validUntil: registry.validUntil,
+    checkedAt,
+    heuristics,
+    ...(options.signatureValid !== undefined ? { signatureValid: options.signatureValid } : {}),
+    ...(options.onChainProof ? { onChainProof: options.onChainProof } : {}),
+    ...(extractedEntities ? { extractedEntities } : {}),
+  };
+}
+
+function evaluateTrustGate(
   registry: SignedRegistry,
   now: Date,
-  options: VerifyEngineOptions = {},
-): VerifyResponse {
-  const checkedAt = now.toISOString();
-  const baseHeuristics: Heuristic[] = [];
-
+  checkedAt: string,
+  options: VerifyEngineOptions,
+): { blocked: VerifyResponse | null; baseHeuristics: Heuristic[] } {
   if (options.signatureValid === false) {
-    baseHeuristics.push({
-      id: "invalid_registry_signature",
-      severity: "high",
-      explanation: "A assinatura EIP-712 do registro não confere com a chave autorizada.",
-    });
     return {
-      status: "cannot_confirm",
-      reasons: ["A assinatura criptográfica do registro ativo falhou na verificação."],
-      registryVersion: registry.version,
-      validUntil: registry.validUntil,
-      checkedAt,
-      heuristics: baseHeuristics,
-      signatureValid: false,
-      ...(options.onChainProof ? { onChainProof: options.onChainProof } : {}),
+      blocked: buildVerifyResponse(
+        registry,
+        checkedAt,
+        "cannot_confirm",
+        ["A assinatura criptográfica do registro ativo falhou na verificação."],
+        [
+          {
+            id: "invalid_registry_signature",
+            severity: "high",
+            explanation: "A assinatura EIP-712 do registro não confere com a chave autorizada.",
+          },
+        ],
+        options,
+      ),
+      baseHeuristics: [],
     };
   }
 
   if (options.onChainProof?.revokedOnChain) {
-    baseHeuristics.push({
-      id: "registry_revoked_onchain",
-      severity: "high",
-      explanation: options.onChainProof.revokeReason
-        ? `Esta versão foi revogada na blockchain: ${options.onChainProof.revokeReason}.`
-        : "Esta versão do registro foi revogada na blockchain.",
-    });
     return {
-      status: "cannot_confirm",
-      reasons: ["A versão consultada do registro foi revogada on-chain."],
-      registryVersion: registry.version,
-      validUntil: registry.validUntil,
-      checkedAt,
-      heuristics: baseHeuristics,
-      ...(options.signatureValid !== undefined ? { signatureValid: options.signatureValid } : {}),
-      onChainProof: options.onChainProof,
+      blocked: buildVerifyResponse(
+        registry,
+        checkedAt,
+        "cannot_confirm",
+        ["A versão consultada do registro foi revogada on-chain."],
+        [
+          {
+            id: "registry_revoked_onchain",
+            severity: "high",
+            explanation: options.onChainProof.revokeReason
+              ? `Esta versão foi revogada na blockchain: ${options.onChainProof.revokeReason}.`
+              : "Esta versão do registro foi revogada na blockchain.",
+          },
+        ],
+        options,
+      ),
+      baseHeuristics: [],
     };
   }
 
   if (options.onChainProof?.hashMatchesOnChain === false) {
-    baseHeuristics.push({
-      id: "onchain_hash_mismatch",
-      severity: "high",
-      explanation: "O hash local da lista não bate com o hash publicado no contrato RegistroOficial.",
-    });
     return {
-      status: "cannot_confirm",
-      reasons: ["Divergência entre a lista local e o hash registrado na blockchain."],
-      registryVersion: registry.version,
-      validUntil: registry.validUntil,
-      checkedAt,
-      heuristics: baseHeuristics,
-      ...(options.signatureValid !== undefined ? { signatureValid: options.signatureValid } : {}),
-      onChainProof: options.onChainProof,
+      blocked: buildVerifyResponse(
+        registry,
+        checkedAt,
+        "cannot_confirm",
+        ["Divergência entre a lista local e o hash registrado na blockchain."],
+        [
+          {
+            id: "onchain_hash_mismatch",
+            severity: "high",
+            explanation:
+              "O hash local da lista não bate com o hash publicado no contrato RegistroOficial.",
+          },
+        ],
+        options,
+      ),
+      baseHeuristics: [],
     };
   }
 
-  if (options.signatureValid === undefined) {
-    baseHeuristics.push({
-      id: "signature_not_checked",
-      severity: "info",
-      explanation:
-        "A assinatura ainda não foi conferida na testnet. Esta resposta usa o registro local.",
-    });
-  } else if (options.signatureValid === true) {
-    baseHeuristics.push({
-      id: "signature_verified",
-      severity: "info",
-      explanation: "Assinatura EIP-712 do registro conferida com sucesso.",
-    });
-  }
+  const baseHeuristics: Heuristic[] = [
+    options.signatureValid === true
+      ? {
+          id: "signature_verified",
+          severity: "info",
+          explanation: "Assinatura EIP-712 do registro conferida com sucesso.",
+        }
+      : {
+          id: "signature_not_checked",
+          severity: "info",
+          explanation:
+            "A assinatura ainda não foi conferida na testnet. Esta resposta usa o registro local.",
+        },
+  ];
 
   if (
     now.getTime() < Date.parse(registry.issuedAt) ||
     now.getTime() >= Date.parse(registry.validUntil)
   ) {
     return {
-      status: "cannot_confirm",
-      reasons: ["O registro está fora do prazo de validade."],
-      registryVersion: registry.version,
-      validUntil: registry.validUntil,
-      checkedAt,
-      heuristics: baseHeuristics,
-      ...(options.signatureValid !== undefined ? { signatureValid: options.signatureValid } : {}),
-      ...(options.onChainProof ? { onChainProof: options.onChainProof } : {}),
+      blocked: buildVerifyResponse(
+        registry,
+        checkedAt,
+        "cannot_confirm",
+        ["O registro está fora do prazo de validade."],
+        baseHeuristics,
+        options,
+      ),
+      baseHeuristics,
     };
   }
 
+  return { blocked: null, baseHeuristics };
+}
+
+export function verifyAgainstRegistry(
+  input: VerifyRequest,
+  registry: SignedRegistry,
+  now: Date,
+  options: VerifyEngineOptions = {},
+  precomputedIndex?: RegistryIndex,
+): VerifyResponse {
+  const checkedAt = now.toISOString();
+  const { blocked, baseHeuristics } = evaluateTrustGate(registry, now, checkedAt, options);
+  if (blocked) return blocked;
+
+  const index = precomputedIndex ?? buildRegistryIndex(registry);
+
   if (input.kind === "message") {
-    return verifyMessage(input.value, registry, checkedAt, baseHeuristics, options);
+    return verifyMessage(input.value, registry, index, checkedAt, baseHeuristics, options);
   }
 
-  const finding = classifySingle(input.kind, input.value, registry);
-  return {
-    status: finding.status,
-    reasons: finding.reasons,
-    registryVersion: registry.version,
-    validUntil: registry.validUntil,
+  const finding = classifySingle(input.kind, input.value, index);
+  return buildVerifyResponse(
+    registry,
     checkedAt,
-    heuristics: [...baseHeuristics, ...finding.heuristics],
-    ...(options.signatureValid !== undefined ? { signatureValid: options.signatureValid } : {}),
-    ...(options.onChainProof ? { onChainProof: options.onChainProof } : {}),
-  };
+    finding.status,
+    finding.reasons,
+    [...baseHeuristics, ...finding.heuristics],
+    options,
+  );
 }
 
 function verifyMessage(
   value: string,
   registry: SignedRegistry,
+  index: RegistryIndex,
   checkedAt: string,
   baseHeuristics: Heuristic[],
   options: VerifyEngineOptions,
 ): VerifyResponse {
   const trimmed = value.trim();
-  const exact = registry.entries.find(
-    (entry) => entry.type === "channel" && entry.value === trimmed,
-  );
-  if (exact?.status === "active") {
-    return {
-      status: "recognized",
-      reasons: ["O texto é idêntico a um canal ativo do registro oficial."],
-      registryVersion: registry.version,
-      validUntil: registry.validUntil,
+  const exactChannel = index.byTypeAndValue.get("channel")?.get(trimmed);
+  if (exactChannel?.status === "active") {
+    return buildVerifyResponse(
+      registry,
       checkedAt,
-      heuristics: baseHeuristics,
-      ...(options.signatureValid !== undefined ? { signatureValid: options.signatureValid } : {}),
-      ...(options.onChainProof ? { onChainProof: options.onChainProof } : {}),
-    };
+      "recognized",
+      ["O texto é idêntico a um canal ativo do registro oficial."],
+      baseHeuristics,
+      options,
+    );
   }
-  if (exact?.status === "revoked") {
-    return {
-      status: "not_recognized",
-      reasons: ["O texto corresponde a um canal revogado."],
-      registryVersion: registry.version,
-      validUntil: registry.validUntil,
+  if (exactChannel?.status === "revoked") {
+    return buildVerifyResponse(
+      registry,
       checkedAt,
-      heuristics: [
+      "not_recognized",
+      ["O texto corresponde a um canal revogado."],
+      [
         ...baseHeuristics,
         {
           id: "revoked_match",
@@ -468,9 +535,8 @@ function verifyMessage(
           explanation: "Esta entrada já foi revogada no registro oficial.",
         },
       ],
-      ...(options.signatureValid !== undefined ? { signatureValid: options.signatureValid } : {}),
-      ...(options.onChainProof ? { onChainProof: options.onChainProof } : {}),
-    };
+      options,
+    );
   }
 
   const socialHeuristics = detectSocialEngineering(trimmed);
@@ -478,46 +544,34 @@ function verifyMessage(
 
   if (targets.length === 0) {
     if (socialHeuristics.length > 0) {
-      return {
-        status: "not_recognized",
-        reasons: ["A mensagem não traz canal oficial verificável e apresenta sinais de engenharia social."],
-        registryVersion: registry.version,
-        validUntil: registry.validUntil,
+      return buildVerifyResponse(
+        registry,
         checkedAt,
-        heuristics: [...baseHeuristics, ...socialHeuristics],
-        ...(options.signatureValid !== undefined ? { signatureValid: options.signatureValid } : {}),
-        ...(options.onChainProof ? { onChainProof: options.onChainProof } : {}),
-      };
+        "not_recognized",
+        ["A mensagem não traz canal oficial verificável e apresenta sinais de engenharia social."],
+        [...baseHeuristics, ...socialHeuristics],
+        options,
+      );
     }
-    return {
-      status: "cannot_confirm",
-      reasons: ["Não encontrei domínio, canal, carteira ou código para comparar com o registro."],
-      registryVersion: registry.version,
-      validUntil: registry.validUntil,
+    return buildVerifyResponse(
+      registry,
       checkedAt,
-      heuristics: baseHeuristics,
-      ...(options.signatureValid !== undefined ? { signatureValid: options.signatureValid } : {}),
-      ...(options.onChainProof ? { onChainProof: options.onChainProof } : {}),
-    };
+      "cannot_confirm",
+      ["Não encontrei domínio, canal, carteira ou código para comparar com o registro."],
+      baseHeuristics,
+      options,
+    );
   }
 
   const extractedEntities: ExtractedEntity[] = [];
   const findings: Finding[] = [];
 
   for (const target of targets) {
-    if (target.kind === "handle" || target.kind === "phone") {
-      const finding = classifyHandleOrPhone(target.kind, target.normalized, registry);
-      findings.push(finding);
-      extractedEntities.push({
-        kind: target.kind,
-        raw: target.raw,
-        normalized: target.normalized,
-        status: finding.status,
-        note: finding.reasons[0] ?? "Contato não listado no registro ativo.",
-      });
-      continue;
-    }
-    const finding = classifySingle(target.kind, target.raw, registry);
+    const finding =
+      target.kind === "handle" || target.kind === "phone"
+        ? classifyHandleOrPhone(target.kind, target.normalized, index)
+        : classifySingle(target.kind, target.raw, index);
+
     findings.push(finding);
     extractedEntities.push({
       kind: target.kind,
@@ -541,52 +595,44 @@ function verifyMessage(
   if (hasDangerSignal) {
     const reasons = Array.from(
       new Set([
-        ...findings
-          .filter((f) => f.status !== "recognized")
-          .flatMap((f) => f.reasons),
+        ...findings.filter((f) => f.status !== "recognized").flatMap((f) => f.reasons),
         ...(socialHeuristics.length > 0
           ? ["Foram detectados padrões de pressão ou pedido suspeito na mensagem."]
           : []),
       ]),
     );
-    return {
-      status: "not_recognized",
-      reasons: reasons.length > 0 ? reasons : ["A mensagem cita item fora da lista ativa."],
-      registryVersion: registry.version,
-      validUntil: registry.validUntil,
+    return buildVerifyResponse(
+      registry,
       checkedAt,
-      heuristics: [...baseHeuristics, ...allFindingsHeuristics],
+      "not_recognized",
+      reasons.length > 0 ? reasons : ["A mensagem cita item fora da lista ativa."],
+      [...baseHeuristics, ...allFindingsHeuristics],
+      options,
       extractedEntities,
-      ...(options.signatureValid !== undefined ? { signatureValid: options.signatureValid } : {}),
-      ...(options.onChainProof ? { onChainProof: options.onChainProof } : {}),
-    };
+    );
   }
 
   if (findings.every((f) => f.status === "recognized")) {
-    return {
-      status: "cannot_confirm",
-      reasons: ["A mensagem cita canais conhecidos, mas o texto em si não está no registro."],
-      registryVersion: registry.version,
-      validUntil: registry.validUntil,
+    return buildVerifyResponse(
+      registry,
       checkedAt,
-      heuristics: [...baseHeuristics, ...allFindingsHeuristics],
+      "cannot_confirm",
+      ["A mensagem cita canais conhecidos, mas o texto em si não está no registro."],
+      [...baseHeuristics, ...allFindingsHeuristics],
+      options,
       extractedEntities,
-      ...(options.signatureValid !== undefined ? { signatureValid: options.signatureValid } : {}),
-      ...(options.onChainProof ? { onChainProof: options.onChainProof } : {}),
-    };
+    );
   }
 
-  return {
-    status: "not_recognized",
-    reasons: ["A mensagem cita um valor que não está na lista ativa do registro."],
-    registryVersion: registry.version,
-    validUntil: registry.validUntil,
+  return buildVerifyResponse(
+    registry,
     checkedAt,
-    heuristics: [...baseHeuristics, ...allFindingsHeuristics],
+    "not_recognized",
+    ["A mensagem cita um valor que não está na lista ativa do registro."],
+    [...baseHeuristics, ...allFindingsHeuristics],
+    options,
     extractedEntities,
-    ...(options.signatureValid !== undefined ? { signatureValid: options.signatureValid } : {}),
-    ...(options.onChainProof ? { onChainProof: options.onChainProof } : {}),
-  };
+  );
 }
 
 interface Finding {
@@ -598,10 +644,9 @@ interface Finding {
 function classifyHandleOrPhone(
   kind: "handle" | "phone",
   normalized: string,
-  registry: SignedRegistry,
+  index: RegistryIndex,
 ): Finding {
-  const advisorEntries = registry.entries.filter((entry) => entry.type === "advisor");
-  const exact = advisorEntries.find((entry) => entry.value.toLowerCase() === normalized);
+  const exact = index.byTypeAndValue.get("advisor")?.get(normalized);
   if (exact?.status === "active") {
     return {
       status: "recognized",
@@ -614,7 +659,7 @@ function classifyHandleOrPhone(
     reasons: [
       kind === "handle"
         ? `O perfil ${normalized} não consta como assessor ativo no registro.`
-        : `O telefone informado não consta nos contatos oficiais do registro.`,
+        : "O telefone informado não consta nos contatos oficiais do registro.",
     ],
     heuristics: [
       {
@@ -629,60 +674,11 @@ function classifyHandleOrPhone(
 function classifySingle(
   kind: "domain" | "wallet" | "channel" | "communique" | "artifact_hash",
   value: string,
-  registry: SignedRegistry,
+  index: RegistryIndex,
 ): Finding {
   if (kind === "domain") {
-    const extraHeuristics: Heuristic[] = [];
-    const { hadConfusables, hadZeroWidth } = foldConfusables(value);
-    if (hadZeroWidth) {
-      extraHeuristics.push({
-        id: "zero_width_characters",
-        severity: "high",
-        explanation: "Foram detectados caracteres invisíveis no endereço informado.",
-      });
-    }
-    if (hadConfusables || value.toLowerCase().includes("xn--")) {
-      extraHeuristics.push({
-        id: "homoglyph_or_punycode",
-        severity: "high",
-        explanation:
-          "O domínio contém caracteres não-ASCII, punycode ou símbolos confundíveis usados em imitação.",
-      });
-    }
-    const host = normalizeDomain(value);
-    if (!host) {
-      return {
-        status: "cannot_confirm",
-        reasons: ["Não consegui ler um domínio nesse valor."],
-        heuristics: extraHeuristics,
-      };
-    }
-    if (SHORTENER_HOSTS.has(host)) {
-      extraHeuristics.push({
-        id: "url_shortener",
-        severity: "warning",
-        explanation: "Link usa encurtador, ocultando o destino real antes do clique.",
-      });
-    }
-    if (SUSPICIOUS_TLDS.some((tld) => host.endsWith(tld))) {
-      extraHeuristics.push({
-        id: "suspicious_tld",
-        severity: "warning",
-        explanation: "O domínio usa terminação frequentemente explorada em campanhas falsas.",
-      });
-    }
-    const base = classifyValue(
-      host,
-      registry.entries.filter((entry) => entry.type === "domain"),
-      "domain",
-    );
-    return {
-      status: base.status,
-      reasons: base.reasons,
-      heuristics: [...base.heuristics, ...extraHeuristics],
-    };
+    return classifyDomain(value, index);
   }
-
   if (kind === "wallet") {
     const wallet = normalizeWallet(value);
     if (!wallet) {
@@ -692,13 +688,8 @@ function classifySingle(
         heuristics: [],
       };
     }
-    return classifyValue(
-      wallet,
-      registry.entries.filter((entry) => entry.type === "wallet"),
-      "wallet",
-    );
+    return classifyExact("wallet", wallet, index);
   }
-
   if (kind === "artifact_hash") {
     const digest = normalizeArtifactHash(value);
     if (!digest) {
@@ -708,34 +699,69 @@ function classifySingle(
         heuristics: [],
       };
     }
-    return classifyValue(
-      digest,
-      registry.entries.filter((entry) => entry.type === "artifact_hash"),
-      "artifact_hash",
-    );
+    return classifyExact("artifact_hash", digest, index);
   }
-
   if (kind === "communique") {
-    return classifyValue(
-      value.trim().toUpperCase(),
-      registry.entries.filter((entry) => entry.type === "communique"),
-      "communique",
-    );
+    return classifyExact("communique", value.trim().toUpperCase(), index);
   }
-
-  return classifyValue(
-    value.trim(),
-    registry.entries.filter((entry) => entry.type === "channel"),
-    "channel",
-  );
+  return classifyExact("channel", value.trim(), index);
 }
 
-function classifyValue(
-  normalized: string,
-  entries: RegistryEntry[],
-  kind: "domain" | "wallet" | "channel" | "communique" | "artifact_hash",
+function classifyDomain(value: string, index: RegistryIndex): Finding {
+  const extraHeuristics: Heuristic[] = [];
+  const { hadConfusables, hadZeroWidth } = foldConfusables(value);
+  if (hadZeroWidth) {
+    extraHeuristics.push({
+      id: "zero_width_characters",
+      severity: "high",
+      explanation: "Foram detectados caracteres invisíveis no endereço informado.",
+    });
+  }
+  if (hadConfusables || value.toLowerCase().includes("xn--")) {
+    extraHeuristics.push({
+      id: "homoglyph_or_punycode",
+      severity: "high",
+      explanation:
+        "O domínio contém caracteres não-ASCII, punycode ou símbolos confundíveis usados em imitação.",
+    });
+  }
+  const host = normalizeDomain(value);
+  if (!host) {
+    return {
+      status: "cannot_confirm",
+      reasons: ["Não consegui ler um domínio nesse valor."],
+      heuristics: extraHeuristics,
+    };
+  }
+  if (SHORTENER_HOSTS.has(host)) {
+    extraHeuristics.push({
+      id: "url_shortener",
+      severity: "warning",
+      explanation: "Link usa encurtador, ocultando o destino real antes do clique.",
+    });
+  }
+  if (SUSPICIOUS_TLDS.some((tld) => host.endsWith(tld))) {
+    extraHeuristics.push({
+      id: "suspicious_tld",
+      severity: "warning",
+      explanation: "O domínio usa terminação frequentemente explorada em campanhas falsas.",
+    });
+  }
+
+  const exact = classifyExact("domain", host, index);
+  return {
+    status: exact.status,
+    reasons: exact.reasons,
+    heuristics: [...exact.heuristics, ...extraHeuristics],
+  };
+}
+
+function classifyExact(
+  type: RegistryEntryType,
+  normalizedKey: string,
+  index: RegistryIndex,
 ): Finding {
-  const exact = entries.find((entry) => normalizeEntry(entry) === normalized);
+  const exact = index.byTypeAndValue.get(type)?.get(normalizedKey);
   if (exact?.status === "active") {
     return {
       status: "recognized",
@@ -756,10 +782,9 @@ function classifyValue(
       ],
     };
   }
-  if (kind === "domain") {
-    const official = entries.map((entry) => entry.value.toLowerCase());
-    for (const domain of official) {
-      const lookalike = isLookalikeDomain(normalized, domain);
+  if (type === "domain") {
+    for (const domain of index.officialDomains) {
+      const lookalike = isLookalikeDomain(normalizedKey, domain);
       if (lookalike.matched) {
         return {
           status: "not_recognized",
@@ -784,19 +809,6 @@ function classifyValue(
   };
 }
 
-function normalizeEntry(entry: RegistryEntry): string {
-  if (entry.type === "wallet" || entry.type === "domain") {
-    return entry.value.toLowerCase();
-  }
-  if (entry.type === "artifact_hash") {
-    return entry.value.toLowerCase().replace(/^0x/, "");
-  }
-  if (entry.type === "communique") {
-    return entry.value.toUpperCase();
-  }
-  return entry.value;
-}
-
 function compactHeuristics(heuristics: Heuristic[]): Heuristic[] {
   const seen = new Set<string>();
   return heuristics.filter((heuristic) => {
@@ -812,6 +824,7 @@ export function runAntiPhishingBenchmark(
   now: Date,
   options: VerifyEngineOptions = {},
 ): BenchmarkReport {
+  const index = buildRegistryIndex(registry);
   let tp = 0;
   let tn = 0;
   let fp = 0;
@@ -824,6 +837,7 @@ export function runAntiPhishingBenchmark(
       registry,
       now,
       options,
+      index,
     );
     const hasRiskHeuristic = response.heuristics.some(
       (h) => h.severity === "warning" || h.severity === "high",
@@ -857,7 +871,6 @@ export function runAntiPhishingBenchmark(
       : Number(((2 * precision * recall) / (precision + recall)).toFixed(4));
   const falsePositiveRate = fp + tn === 0 ? 0 : Number((fp / (fp + tn)).toFixed(4));
   const accuracy = total === 0 ? 1 : Number(((tp + tn) / total).toFixed(4));
-  const passesGate = falsePositiveRate <= 0.05 && recall >= 0.9;
 
   return {
     total,
@@ -870,7 +883,7 @@ export function runAntiPhishingBenchmark(
     f1Score,
     falsePositiveRate,
     accuracy,
-    passesGate,
+    passesGate: falsePositiveRate <= 0.05 && recall >= 0.9,
     checkedAt: now.toISOString(),
     cases: results,
   };

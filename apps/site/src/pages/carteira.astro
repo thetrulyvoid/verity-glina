@@ -60,11 +60,10 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 </BaseLayout>
 
 <script>
-  const configured = import.meta.env.PUBLIC_API_URL;
-  const apiBase =
-    typeof configured === "string" && configured.length > 0
-      ? configured.replace(/\/$/, "")
-      : "http://127.0.0.1:3000";
+  import { getApiBase, RISK_LEVEL_LABELS } from "../lib/api";
+
+  const apiBase = getApiBase();
+  const riskLabels = RISK_LEVEL_LABELS;
 
   const scenarioBox = document.querySelector("#scenario-buttons") as HTMLElement;
   const walletForm = document.querySelector("#wallet-form") as HTMLFormElement;
@@ -73,12 +72,6 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   const dataInput = document.querySelector("#tx-data") as HTMLInputElement;
   const resultBox = document.querySelector("#wallet-result") as HTMLElement;
   const lina = document.querySelector("#lina-text") as HTMLElement;
-
-  const riskLabels = {
-    low: "Risco Baixo",
-    attention: "Atenção",
-    danger: "Perigo Elevado",
-  } as const;
 
   interface WalletInspectResponse {
     riskLevel: keyof typeof riskLabels;

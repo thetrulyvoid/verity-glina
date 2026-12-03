@@ -60,11 +60,14 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 </BaseLayout>
 
 <script>
-  const configured = import.meta.env.PUBLIC_API_URL;
-  const apiBase =
-    typeof configured === "string" && configured.length > 0
-      ? configured.replace(/\/$/, "")
-      : "http://127.0.0.1:3000";
+  import { getApiBase } from "../lib/api";
+
+  const apiBase = getApiBase();
+  const bookmarklet = document.querySelector("#bookmarklet-link");
+  if (bookmarklet instanceof HTMLAnchorElement) {
+    const origin = window.location.origin;
+    bookmarklet.href = `javascript:(()=>{const q=encodeURIComponent(window.getSelection()?.toString().trim()||location.href);window.open('${origin}/?q='+q,'_blank');})();`;
+  }
 
   const regBox = document.querySelector("#registry-info") as HTMLElement;
   const fprNode = document.querySelector("#bench-fpr") as HTMLElement;

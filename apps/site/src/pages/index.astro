@@ -232,12 +232,11 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 
 <script>
   import { inspectArtifactBytes } from "@verity/shared";
+  import { getApiBase, VERIFY_STATUS_LABELS, type VerifyStatusLabelKey } from "../lib/api";
 
-  const configured = import.meta.env.PUBLIC_API_URL;
-  const apiBase =
-    typeof configured === "string" && configured.length > 0
-      ? configured.replace(/\/$/, "")
-      : "http://127.0.0.1:3000";
+  const apiBase = getApiBase();
+  const titles = VERIFY_STATUS_LABELS;
+  type Status = VerifyStatusLabelKey;
 
   const lina = document.querySelector("#lina-text") as HTMLElement;
   const result = document.querySelector("#result") as HTMLElement;
@@ -263,14 +262,6 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   const form = document.querySelector("#verify-form") as HTMLFormElement;
   const kindSelect = document.querySelector("#kind") as HTMLSelectElement;
   const valueInput = document.querySelector("#value") as HTMLTextAreaElement;
-
-  const titles = {
-    recognized: "Reconhecido no registro oficial",
-    not_recognized: "Não reconhecido",
-    cannot_confirm: "Não foi possível confirmar",
-  } as const;
-
-  type Status = keyof typeof titles;
 
   for (const chip of document.querySelectorAll<HTMLButtonElement>("[data-kind][data-value]")) {
     chip.addEventListener("click", () => {

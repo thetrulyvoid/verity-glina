@@ -8,7 +8,7 @@ import {
 } from "@nestjs/common";
 import { ThrottlerException } from "@nestjs/throttler";
 import type { Request, Response } from "express";
-import { APP_LOGGER } from "./tokens-bridge.js";
+import { APP_LOGGER } from "../config/tokens.js";
 import type { Logger } from "../logger.js";
 import { SiemService } from "../siem/siem.service.js";
 

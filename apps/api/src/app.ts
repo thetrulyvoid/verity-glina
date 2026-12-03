@@ -2,14 +2,12 @@ import "reflect-metadata";
 import type { INestApplication } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
-import express, { type Express, type Request, type Response, type NextFunction } from "express";
+import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
 import { AppModule } from "./app.module.js";
-import { HttpErrorFilter } from "./common/http-exception.filter.js";
 import type { AppOptions } from "./config/tokens.js";
 import { openDatabase } from "./db.js";
 import { createLogger } from "./logger.js";
-import { SiemService } from "./siem/siem.service.js";
 
 export type { AppOptions } from "./config/tokens.js";
 
@@ -56,9 +54,6 @@ export async function createApp(options: AppOptions): Promise<AppHandle> {
     }
     next();
   });
-
-  const siem = nestApp.get(SiemService);
-  nestApp.useGlobalFilters(new HttpErrorFilter(logger, siem));
 
   if (process.env.NODE_ENV !== "production") {
     const swaggerConfig = new DocumentBuilder()

@@ -90,11 +90,9 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 </BaseLayout>
 
 <script>
-  const configured = import.meta.env.PUBLIC_API_URL;
-  const apiBase =
-    typeof configured === "string" && configured.length > 0
-      ? configured.replace(/\/$/, "")
-      : "http://127.0.0.1:3000";
+  import { getApiBase } from "../lib/api";
+
+  const apiBase = getApiBase();
 
   const statusNode = document.querySelector("#inc-status") as HTMLElement;
   const timerNode = document.querySelector("#inc-timer") as HTMLElement;

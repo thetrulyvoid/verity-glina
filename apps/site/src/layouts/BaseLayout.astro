@@ -64,12 +64,10 @@ const links = [
       </div>
     </footer>
     <script>
+      import { getApiBase } from "../lib/api";
+
       const pill = document.querySelector("#api-health-pill");
-      const configured = import.meta.env.PUBLIC_API_URL;
-      const apiBase =
-        typeof configured === "string" && configured.length > 0
-          ? configured.replace(/\/$/, "")
-          : "http://127.0.0.1:3000";
+      const apiBase = getApiBase();
 
       if (pill instanceof HTMLElement) {
         fetch(`${apiBase}/health`)

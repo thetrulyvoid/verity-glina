@@ -3,6 +3,7 @@ import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import type Database from "better-sqlite3";
 import { AdminModule } from "./admin/admin.module.js";
+import { ChainModule } from "./chain/chain.module.js";
 import { HttpErrorFilter } from "./common/http-exception.filter.js";
 import { CoreConfigModule } from "./config/core-config.module.js";
 import type { AppOptions } from "./config/tokens.js";
@@ -33,6 +34,7 @@ export class AppModule {
           ],
           skipIf: () => options.rateLimit === false,
         }),
+        ChainModule,
         SiemModule,
         LinaModule,
         RegistryModule,

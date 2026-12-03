@@ -1,30 +1,23 @@
 import { Inject, Injectable } from "@nestjs/common";
-import {
-  DeterministicLinaNarrator,
-  type FileForensicResult,
-  type LinaNarratorPort,
-  type VerifyResponse,
-  type WalletRiskLevel,
+import type {
+  FileForensicResult,
+  LinaNarratorPort,
+  VerifyResponse,
+  WalletRiskLevel,
 } from "@verity/shared";
-import { APP_OPTIONS, type AppOptions } from "../config/tokens.js";
+
+export const LINA_NARRATOR = Symbol("LINA_NARRATOR");
 
 @Injectable()
 export class LinaService implements LinaNarratorPort {
-  private readonly deterministic = new DeterministicLinaNarrator();
-
-  constructor(@Inject(APP_OPTIONS) private readonly options: AppOptions) {}
-
-  isLlmEnabled(): boolean {
-    return this.options.linaLlmEnabled === true;
-  }
+  constructor(@Inject(LINA_NARRATOR) private readonly narrator: LinaNarratorPort) {}
 
   explainVerification(result: VerifyResponse): string {
-    // Modo padrão determinístico e auditável (flag LINA_LLM_ENABLED=false por padrão).
-    return this.deterministic.explainVerification(result);
+    return this.narrator.explainVerification(result);
   }
 
   explainForensics(result: FileForensicResult, registryMatched: boolean): string {
-    return this.deterministic.explainForensics(result, registryMatched);
+    return this.narrator.explainForensics(result, registryMatched);
   }
 
   explainWalletInspection(input: {
@@ -34,6 +27,6 @@ export class LinaService implements LinaNarratorPort {
     spenderRecognized: boolean | null;
     unlimited: boolean;
   }): string {
-    return this.deterministic.explainWalletInspection(input);
+    return this.narrator.explainWalletInspection(input);
   }
 }

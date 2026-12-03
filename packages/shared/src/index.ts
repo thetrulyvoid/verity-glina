@@ -23,6 +23,7 @@ export {
   sha256Hex,
 } from "./forensics.js";
 export {
+  buildRegistryIndex,
   damerauLevenshtein,
   detectSocialEngineering,
   extractTargetsFromMessage,
@@ -34,6 +35,7 @@ export {
   runAntiPhishingBenchmark,
   stripZeroWidth,
   verifyAgainstRegistry,
+  type RegistryIndex,
   type VerifyEngineOptions,
 } from "./heuristics.js";
 export {

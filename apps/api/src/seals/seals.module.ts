@@ -1,10 +1,12 @@
 import { Module } from "@nestjs/common";
+import { ArtifactSealService } from "./artifact-seal.service.js";
+import { CommuniqueService } from "./communique.service.js";
 import { SealsController } from "./seals.controller.js";
-import { SealsService } from "./seals.service.js";
+import { SessionHandshakeService } from "./session-handshake.service.js";
 
 @Module({
   controllers: [SealsController],
-  providers: [SealsService],
-  exports: [SealsService],
+  providers: [CommuniqueService, SessionHandshakeService, ArtifactSealService],
+  exports: [CommuniqueService, SessionHandshakeService, ArtifactSealService],
 })
 export class SealsModule {}

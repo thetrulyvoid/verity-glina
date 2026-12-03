@@ -5,7 +5,7 @@ import { APP_LOGGER } from "../config/tokens.js";
 import { IncidentService } from "../incident/incident.service.js";
 import type { Logger } from "../logger.js";
 import { RegistryService } from "../registry/registry.service.js";
-import { SealsService } from "../seals/seals.service.js";
+import { CommuniqueService } from "../seals/communique.service.js";
 import { AdminGuard } from "./admin.guard.js";
 
 const revokeRequestSchema = z.strictObject({
@@ -25,7 +25,7 @@ export class AdminController {
   constructor(
     @Inject(RegistryService) private readonly registryService: RegistryService,
     @Inject(IncidentService) private readonly incidentService: IncidentService,
-    @Inject(SealsService) private readonly sealsService: SealsService,
+    @Inject(CommuniqueService) private readonly communiqueService: CommuniqueService,
     @Inject(APP_LOGGER) private readonly logger: Logger,
   ) {}
 
@@ -68,7 +68,7 @@ export class AdminController {
   async issueCommunique(
     @Body(new ZodValidationPipe(issueCommuniqueSchema)) body: z.infer<typeof issueCommuniqueSchema>,
   ) {
-    const created = await this.sealsService.issueCommunique(body);
+    const created = await this.communiqueService.issue(body);
     this.logger.log("info", "admin_communique_issued", { code: created.code });
     return created;
   }

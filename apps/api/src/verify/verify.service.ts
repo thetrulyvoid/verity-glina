@@ -32,10 +32,16 @@ export class VerifyService {
     const snapshot = await this.registryService.getSnapshot();
 
     const baseResponse: VerifyResponse = snapshot.registry
-      ? verifyAgainstRegistry(input, snapshot.registry, now, {
-          signatureValid: snapshot.signatureValid,
-          onChainProof: snapshot.onChainProof,
-        })
+      ? verifyAgainstRegistry(
+          input,
+          snapshot.registry,
+          now,
+          {
+            signatureValid: snapshot.signatureValid,
+            onChainProof: snapshot.onChainProof,
+          },
+          snapshot.index,
+        )
       : {
           status: "cannot_confirm",
           reasons: ["O registro oficial não pôde ser lido."],
