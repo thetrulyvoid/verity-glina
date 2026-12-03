@@ -28,12 +28,54 @@
       "status": "active"
     },
     {
+      "type": "wallet",
+      "value": "0x3333333333333333333333333333333333333333",
+      "label": "Token Oficial Glina USD (Mock)",
+      "status": "active"
+    },
+    {
+      "type": "wallet",
+      "value": "0x4444444444444444444444444444444444444444",
+      "label": "Cofre Oficial Glina Vault (Mock)",
+      "status": "active"
+    },
+    {
       "type": "channel",
       "value": "https://glina.example/comunicados",
       "label": "Página de comunicados",
       "status": "active"
+    },
+    {
+      "type": "communique",
+      "value": "COM-2026-001",
+      "label": "Comunicado Oficial: Canais Vigentes",
+      "status": "active"
+    },
+    {
+      "type": "communique",
+      "value": "COM-2026-002",
+      "label": "Boletim Mensal de Transparência",
+      "status": "active"
+    },
+    {
+      "type": "artifact_hash",
+      "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "label": "Cartilha Oficial Glina v1 (PDF)",
+      "status": "active"
+    },
+    {
+      "type": "advisor",
+      "value": "adv-ana-01",
+      "label": "Ana Silva (Assessora Fictícia)",
+      "status": "active"
+    },
+    {
+      "type": "advisor",
+      "value": "@ana.glina.oficial",
+      "label": "Perfil Oficial Ana Silva",
+      "status": "active"
     }
   ],
-  "signer": "0x2222222222222222222222222222222222222222",
-  "signature": "0x1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
+  "signer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "signature": "0x12acaaaffc9fbdf7113e89aaacb96cc252a6e5f7d31c4de4a768200f427b10667fa23844a0e943571dc1a4c99dac4bc75482240243bf15e0e4c3064d4e9b10b91c"
 }

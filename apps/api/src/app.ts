@@ -1,65 +1,54 @@
-import { readFileSync } from "node:fs";
-import { createHash, timingSafeEqual } from "node:crypto";
-import express, { type ErrorRequestHandler, type Express } from "express";
+import "reflect-metadata";
+import type { INestApplication } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import helmet from "helmet";
-import { rateLimit } from "express-rate-limit";
-import {
-  signedRegistrySchema,
-  verifyRequestSchema,
-  verifyResponseSchema,
-  type SignedRegistry,
-} from "@verity/shared";
+import { AppModule } from "./app.module.js";
+import { HttpErrorFilter } from "./common/http-exception.filter.js";
+import type { AppOptions } from "./config/tokens.js";
 import { openDatabase } from "./db.js";
-import { createLogger, type Logger } from "./logger.js";
-import { verifyAgainstRegistry } from "./verify-service.js";
+import { createLogger } from "./logger.js";
+import { SiemService } from "./siem/siem.service.js";
 
-export interface AppOptions {
-  databasePath: string;
-  sampleRegistryPath: string;
-  siteOrigins: string[];
-  adminToken?: string;
-  rateLimit?: boolean;
-  now?: () => Date;
-  logger?: Logger;
-}
+export type { AppOptions } from "./config/tokens.js";
 
 export interface AppHandle {
   app: Express;
-  close: () => void;
+  nestApp: INestApplication;
+  close: () => Promise<void>;
 }
 
-export function createApp(options: AppOptions): AppHandle {
+export async function createApp(options: AppOptions): Promise<AppHandle> {
   const logger = options.logger ?? createLogger();
   const db = openDatabase(options.databasePath);
-  const loaded = loadSampleRegistry(options.sampleRegistryPath, logger);
-  const app = express();
-  app.disable("x-powered-by");
-  app.set("trust proxy", false);
-  app.use(
+
+  const nestApp = await NestFactory.create(AppModule.register(options, db, logger), {
+    logger: false,
+    bodyParser: false,
+    abortOnError: false,
+  });
+
+  const expressApp = nestApp.getHttpAdapter().getInstance() as Express;
+  expressApp.disable("x-powered-by");
+  expressApp.set("trust proxy", false);
+
+  expressApp.use(
     helmet({
       // The site runs on another local origin. The allowlist below still limits who can read JSON.
       crossOriginResourcePolicy: { policy: "cross-origin" },
     }),
   );
-  app.use(express.json({ limit: "16kb" }));
-  if (options.rateLimit !== false) {
-    app.use(
-      rateLimit({
-        windowMs: 60_000,
-        limit: 60,
-        standardHeaders: true,
-        legacyHeaders: false,
-        message: { error: "too_many_requests" },
-      }),
-    );
-  }
-  app.use((req, res, next) => {
+
+  expressApp.use(express.json({ limit: "16kb" }));
+
+  expressApp.use((req: Request, res: Response, next: NextFunction) => {
     const origin = req.header("origin");
     if (origin && options.siteOrigins.includes(origin)) {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Vary", "Origin");
       res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
     }
     if (req.method === "OPTIONS") {
       res.status(204).end();
@@ -68,96 +57,28 @@ export function createApp(options: AppOptions): AppHandle {
     next();
   });
 
-  app.get("/health", (_req, res) => {
-    try {
-      db.prepare("SELECT 1 AS ok").get();
-      res.status(200).json({ status: "ok", service: "verity-api" });
-    } catch {
-      logger.log("error", "health_failed");
-      res.status(503).json({ status: "unavailable", service: "verity-api" });
-    }
-  });
+  const siem = nestApp.get(SiemService);
+  nestApp.useGlobalFilters(new HttpErrorFilter(logger, siem));
 
-  app.post("/verify", (req, res) => {
-    const parsed = verifyRequestSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: "invalid_request" });
-      return;
-    }
-    const now = (options.now ?? (() => new Date()))();
-    const response = loaded.registry
-      ? verifyAgainstRegistry(parsed.data, loaded.registry, now)
-      : {
-          status: "cannot_confirm" as const,
-          reasons: ["O registro de exemplo não pôde ser lido."],
-          registryVersion: null,
-          validUntil: null,
-          checkedAt: now.toISOString(),
-          heuristics: [],
-        };
-    const safe = verifyResponseSchema.parse(response);
-    logger.log("info", "verify", { kind: parsed.data.kind, status: safe.status });
-    res.status(200).json(safe);
-  });
+  if (process.env.NODE_ENV !== "production") {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle("Verity Glina API")
+      .setDescription("API Modular Anti-Golpe, Selos EIP-712, Firewall Web3 e Mini-SIEM (Fictício)")
+      .setVersion("0.2.0")
+      .addBearerAuth()
+      .build();
+    const document = SwaggerModule.createDocument(nestApp, swaggerConfig);
+    SwaggerModule.setup("docs", nestApp, document);
+  }
 
-  app.use("/admin", (req, res) => {
-    if (!options.adminToken) {
-      res.status(503).json({ error: "admin_disabled" });
-      return;
-    }
-    const header = req.header("authorization") ?? "";
-    const presented = header.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
-    if (!safeEqual(presented, options.adminToken)) {
-      res.status(401).json({ error: "unauthorized" });
-      return;
-    }
-    logger.log("info", "admin_skeleton", { method: req.method });
-    res.status(501).json({ error: "not_implemented" });
-  });
-
-  app.use((_req, res) => {
-    res.status(404).json({ error: "not_found" });
-  });
-
-  const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
-    if (res.headersSent) {
-      next(err);
-      return;
-    }
-    const tooLarge =
-      typeof err === "object" &&
-      err !== null &&
-      "type" in err &&
-      (err as { type?: string }).type === "entity.too.large";
-    if (tooLarge) {
-      res.status(413).json({ error: "payload_too_large" });
-      return;
-    }
-    logger.log("error", "unhandled_error", {
-      name: err instanceof Error ? err.name : "unknown",
-    });
-    res.status(500).json({ error: "internal_error" });
-  };
-  app.use(errorHandler);
+  await nestApp.init();
 
   return {
-    app,
-    close: () => db.close(),
+    app: expressApp,
+    nestApp,
+    close: async () => {
+      await nestApp.close();
+      db.close();
+    },
   };
-}
-
-function loadSampleRegistry(path: string, logger: Logger): { registry: SignedRegistry | null } {
-  try {
-    const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
-    return { registry: signedRegistrySchema.parse(raw) };
-  } catch {
-    logger.log("error", "sample_registry_invalid");
-    return { registry: null };
-  }
-}
-
-function safeEqual(left: string, right: string): boolean {
-  const leftHash = createHash("sha256").update(left).digest();
-  const rightHash = createHash("sha256").update(right).digest();
-  return timingSafeEqual(leftHash, rightHash);
 }

@@ -1,51 +1,31 @@
-# Protocolo do registro oficial
+# Protocolo de Verificação e Selos Oficiais — Verity Glina
 
-Esqueleto da Fase 1. O cenário é fictício.
+Cenário fictício (Hacklab Glina 2026 — Desafio 10). O objetivo deste protocolo é permitir que qualquer investidor verifique **em até 10 segundos** se uma mensagem, link, carteira, documento PDF, áudio ou assessor em ligação pertence à Glina.
 
-## O que o registro contém
+## 1. Os Três Estados do Verificador
 
-Um documento JSON assinado descreve a lista vigente:
+O verificador **nunca** exibe "seguro" ou "golpe comprovado". Ele responde exclusivamente em três estados auditáveis:
 
-- `version`: inteiro positivo
-- `issuedAt` e `validUntil`: data e hora em ISO-8601
-- `entries[]`: `{ type, value, label, status }`
-  - `type`: `domain`, `wallet` ou `channel`
-  - `status`: `active` ou `revoked`
-- `signer`: endereço de quem assina
-- `signature`: assinatura de 65 bytes em hexadecimal
+| Estado | Significado | Ação recomendada ao investidor |
+| --- | --- | --- |
+| `recognized` | Corresponde exatamente a uma entrada ativa no Registro Oficial com assinatura EIP-712 válida e dentro da validade. | Prosseguir conferindo os caracteres e o contexto da solicitação. |
+| `not_recognized` | Não consta como entrada ativa, foi revogado ou apresenta sinais de imitação (homógrafo, typosquatting, engenharia social). | Parar imediatamente. Não clicar, não enviar dados e não assinar transações. |
+| `cannot_confirm` | Registro expirado, assinatura inválida, versão revogada on-chain ou texto genérico sem identificador verificável. | Não assumir que é oficial; consultar diretamente `https://glina.example/comunicados`. |
 
-## Canonicalização e hash
+## 2. Registro Oficial Assinado (EIP-712) + Prova On-Chain
 
-1. A assinatura sai do documento.
-2. O restante vira JSON com as chaves ordenadas em todos os níveis. A ordem das entradas é preservada.
-3. O hash é `keccak256` desses bytes UTF-8.
+O documento JSON do registro vigente contém:
+- `version`, `issuedAt`, `validUntil`, `signer`, `signature` (EIP-712 `OfficialRegistryAttestation`).
+- `entries[]`: `{ type, value, label, status }` onde `type` ∈ `domain | wallet | channel | communique | artifact_hash | advisor` e `status` ∈ `active | revoked`.
+- **Canonicalização e hash on-chain**: a assinatura sai do documento, as chaves são ordenadas recursivamente mantendo a ordem de `entries[]`, e o `keccak256` UTF-8 é gravado no contrato [`RegistroOficial.sol`](../contracts/contracts/RegistroOficial.sol).
+- Se `revoke(version, reason)` for acionado no contrato, a API rebaixa imediatamente as respostas para `cannot_confirm` com alerta de revogação.
 
-O contrato não guarda a lista. Ele guarda a versão, o hash e a validade.
+## 3. Selos Anti-Impersonation e Anti-Deepfake
 
-## Publicação
+1. **Comunicados Oficiais Assinados (`OfficialCommunique` EIP-712)**: cada comunicado recebe código único (`COM-YYYY-NNN`), assinatura EIP-712 e validade vinculada à versão do registro.
+2. **Handshake Anti-Deepfake para Ligações e Áudios (`AdvisorSessionHandshake`)**: durante uma chamada telefônica ou conversa, o assessor gera um código dinâmico curto (`GLINA-XXXX`) válido por **120 segundos** e assinado em EIP-712. O investidor confere o código na tela principal em menos de 10 segundos.
+3. **Auditoria Forense Client-Side de PDFs e Áudios (Zero Upload)**: o navegador calcula localmente o `SHA-256` via Web Crypto API e inspeciona metadados forenses (scripts `/JS`/`/OpenAction` em PDF, encoders/sintetizadores e blocos **C2PA/JUMBF** em áudio). Apenas o hash `SHA-256` é enviado para conferência contra o registro.
 
-`publish(version, registryHash, validUntil)` só pode ser chamada por quem tem `PUBLISHER_ROLE`.
+## 4. Firewall Web3 Pré-Assinatura
 
-- A versão `0` e o hash vazio são recusados.
-- A mesma versão não pode ser publicada de novo.
-- `latest()` devolve a maior versão publicada.
-
-## Revogação
-
-`revoke(version, reason)` marca a versão como revogada e guarda um motivo de até 280 bytes. A versão continua consultável por `get(version)`.
-
-## O que o verificador responde
-
-| Estado           | Significado nesta fase                                                                                                             |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `recognized`     | O valor é igual a uma entrada ativa do registro de exemplo.                                                                        |
-| `not_recognized` | Não há entrada ativa igual, a entrada foi revogada, ou o domínio só se parece com um canal da lista.                               |
-| `cannot_confirm` | O registro está fora da validade, o valor não pôde ser lido, ou uma mensagem cita canais conhecidos sem ser ela mesma uma entrada. |
-
-A resposta não usa “seguro” nem “golpe comprovado”.
-
-## TODO
-
-- Conferir a assinatura e o hash publicado na Sepolia.
-- Tratar uma versão revogada no contrato como fonte da resposta, não só o arquivo de exemplo.
-- Definir quem pode receber `PUBLISHER_ROLE` além da conta administradora.
+Antes de assinar qualquer transação ou mensagem off-chain (`Permit` / `Permit2`), o verificador decodifica o calldata/EIP-712, executa simulação EVM local (Antes vs Depois de saldo e permissões) e a **Lina** traduz o efeito em 1–2 frases em português (`baixo`, `atenção`, `perigo`).

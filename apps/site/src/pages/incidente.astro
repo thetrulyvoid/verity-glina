@@ -4,25 +4,284 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
 <BaseLayout
-  title="Incidente"
-  description="Esboço da página que explica um incidente fictício e a revogação de um canal."
+  title="War Room 30m & Mini-SIEM"
+  description="Playbook interativo dos primeiros 30 minutos de um golpe com alertas do Mini-SIEM em tempo real e Kill-Switch on-chain."
 >
-  <h1>Incidente</h1>
+  <h1>War Room · Primeiros 30 Minutos & Mini-SIEM</h1>
   <p class="lead">
-    Quando um canal deixa de ser oficial, esta página conta a linha do tempo fictícia e aponta a
-    versão revogada do registro.
+    Quando uma campanha falsa ou invasão começa, cada minuto conta. Acompanhe os eventos suspeitos
+    do Mini-SIEM, siga os 4 blocos do protocolo de 30 minutos e acione o Kill-Switch de revogação.
   </p>
+
   <section class="panel">
-    <h2>Linha do tempo</h2>
-    <p>Espaço para os horários do incidente de demonstração. Ainda sem um caso preenchido.</p>
+    <div class="grid-3">
+      <div class="kpi-card">
+        <span class="kpi-label">Estado do Incidente</span>
+        <span id="inc-status" class="kpi-value">—</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Cronômetro Operacional</span>
+        <span id="inc-timer" class="kpi-value mono">00:00 / 30:00</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Kill-Switch On-Chain</span>
+        <span id="inc-revoke" class="kpi-value">Ativo (v1)</span>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button type="button" class="btn" id="btn-start-drill">Iniciar Simulação de Incidente</button>
+      <button type="button" class="btn btn-secondary" id="btn-sim-dos">Simular Rajada DDoS (SIEM)</button>
+      <button type="button" class="btn btn-secondary" id="btn-sim-sqli">Simular Sonda SQLi (SIEM)</button>
+      <button type="button" class="btn btn-secondary" id="btn-reset-drill">Reiniciar Simulação</button>
+    </div>
   </section>
+
+  <div class="grid-2">
+    <section class="panel">
+      <h2>Checklist dos Primeiros 30 Minutos</h2>
+      <div id="playbook-steps"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Mini-SIEM · Alertas e Eventos Recentes</h2>
+      <div id="siem-alerts"></div>
+      <h3 style="margin-top:0.85rem;">Últimos Eventos Sanitizados</h3>
+      <ul id="siem-events" class="section-list"></ul>
+    </section>
+  </div>
+
   <section class="panel">
-    <h2>O que mudou no registro</h2>
-    <p>Qual versão foi publicada, qual entrada foi revogada e até quando a lista anterior valia.</p>
+    <h2>Kill-Switch de Emergência (Rota Protegida <code>POST /admin/registry/revoke</code>)</h2>
+    <p class="note">
+      Exige <code>ADMIN_TOKEN</code> configurado no servidor (se vazio, retorna HTTP 503
+      <code>admin_disabled</code>). Ao revogar, <code>POST /verify</code> passa imediatamente para
+      <code>cannot_confirm</code>.
+    </p>
+    <form id="killswitch-form">
+      <div class="grid-2">
+        <div class="field">
+          <label for="admin-token">Token Administrativo (Bearer)</label>
+          <input id="admin-token" type="password" placeholder="ADMIN_TOKEN configurado no .env" required />
+        </div>
+        <div class="field">
+          <label for="revoke-reason">Motivo da Revogação</label>
+          <input
+            id="revoke-reason"
+            type="text"
+            value="Campanha de imitação identificada no War Room"
+            maxlength="280"
+            required
+          />
+        </div>
+      </div>
+      <div class="btn-row">
+        <button type="submit" class="btn btn-danger">Acionar Kill-Switch (Revogar Versão)</button>
+        <button type="button" class="btn btn-secondary" id="btn-restore-demo">
+          Restaurar Estado de Demo
+        </button>
+      </div>
+    </form>
+    <p id="killswitch-feedback" class="note" style="margin-top:0.65rem;"></p>
   </section>
-  <section class="panel">
-    <h2>Como conferir</h2>
-    <p>Volte para “Isto é oficial?” e compare o valor com a versão vigente.</p>
-  </section>
-  <Lina text="Eu conto o que aconteceu no cenário fictício e para onde olhar no registro. Eu não invento um prejuízo." />
+
+  <Lina
+    text="Em um incidente real, primeiro isolamos e revogamos a versão no registro; depois publicamos um comunicado assinado para proteger o investidor."
+  />
 </BaseLayout>
+
+<script>
+  const configured = import.meta.env.PUBLIC_API_URL;
+  const apiBase =
+    typeof configured === "string" && configured.length > 0
+      ? configured.replace(/\/$/, "")
+      : "http://127.0.0.1:3000";
+
+  const statusNode = document.querySelector("#inc-status") as HTMLElement;
+  const timerNode = document.querySelector("#inc-timer") as HTMLElement;
+  const revokeNode = document.querySelector("#inc-revoke") as HTMLElement;
+  const stepsBox = document.querySelector("#playbook-steps") as HTMLElement;
+  const alertsBox = document.querySelector("#siem-alerts") as HTMLElement;
+  const eventsBox = document.querySelector("#siem-events") as HTMLElement;
+  const killForm = document.querySelector("#killswitch-form") as HTMLFormElement;
+  const tokenInput = document.querySelector("#admin-token") as HTMLInputElement;
+  const reasonInput = document.querySelector("#revoke-reason") as HTMLInputElement;
+  const feedbackNode = document.querySelector("#killswitch-feedback") as HTMLElement;
+
+  let startedAtIso: string | null = null;
+
+  function updateClock() {
+    if (!startedAtIso) {
+      timerNode.textContent = "00:00 / 30:00";
+      return;
+    }
+    const elapsedSec = Math.max(0, Math.floor((Date.now() - Date.parse(startedAtIso)) / 1000));
+    const mins = String(Math.floor(elapsedSec / 60)).padStart(2, "0");
+    const secs = String(elapsedSec % 60).padStart(2, "0");
+    timerNode.textContent = `${mins}:${secs} / 30:00`;
+  }
+
+  interface IncidentState {
+    status: string;
+    startedAt: string | null;
+    revokedOnChain: boolean;
+    revokedVersion: number | null;
+    steps: Array<{
+      id: string;
+      window: string;
+      title: string;
+      description: string;
+      completed: boolean;
+    }>;
+  }
+
+  async function refreshAll() {
+    try {
+      const [incRes, alertsRes, eventsRes] = await Promise.all([
+        fetch(`${apiBase}/incident`),
+        fetch(`${apiBase}/siem/alerts`),
+        fetch(`${apiBase}/siem/events`),
+      ]);
+      if (incRes.ok) {
+        const inc = (await incRes.json()) as IncidentState;
+        startedAtIso = inc.startedAt;
+        statusNode.textContent =
+          inc.status === "contained"
+            ? "Contido ✅"
+            : inc.status === "active_response"
+              ? "Resposta Ativa 🚨"
+              : "Monitorando 🛡️";
+        revokeNode.textContent = inc.revokedOnChain
+          ? `Revogada (v${inc.revokedVersion ?? 1}) ⛔`
+          : "Vigente (v1) ✅";
+        updateClock();
+
+        stepsBox.replaceChildren();
+        for (const step of inc.steps) {
+          const card = document.createElement("div");
+          card.className = "kpi-card";
+          card.style.marginBottom = "0.65rem";
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = step.completed ? "btn" : "btn btn-secondary";
+          btn.style.width = "100%";
+          btn.style.justifyContent = "flex-start";
+          btn.textContent = `${step.completed ? "✅ " : "⬜ "}${step.title}`;
+          btn.addEventListener("click", async () => {
+            await fetch(`${apiBase}/incident/steps/${encodeURIComponent(step.id)}/toggle`, {
+              method: "POST",
+            });
+            await refreshAll();
+          });
+
+          const desc = document.createElement("p");
+          desc.className = "note";
+          desc.style.margin = "0.4rem 0 0";
+          desc.textContent = step.description;
+
+          card.append(btn, desc);
+          stepsBox.append(card);
+        }
+      }
+
+      if (alertsRes.ok) {
+        const aData = (await alertsRes.json()) as {
+          alerts: Array<{ severity: string; title: string; description: string; eventCount: number }>;
+        };
+        alertsBox.replaceChildren();
+        if (aData.alerts.length === 0) {
+          const p = document.createElement("p");
+          p.className = "note";
+          p.textContent = "Nenhum alerta aberto no momento.";
+          alertsBox.append(p);
+        } else {
+          for (const al of aData.alerts) {
+            const box = document.createElement("div");
+            box.className = "result";
+            box.dataset.status = al.severity === "warning" ? "attention" : "danger";
+            box.style.marginTop = "0.5rem";
+            const h = document.createElement("h3");
+            h.textContent = `[${al.severity.toUpperCase()}] ${al.title} (${al.eventCount}x)`;
+            const p = document.createElement("p");
+            p.textContent = al.description;
+            box.append(h, p);
+            alertsBox.append(box);
+          }
+        }
+      }
+
+      if (eventsRes.ok) {
+        const eData = (await eventsRes.json()) as {
+          events: Array<{ type: string; severity: string; summary: string; createdAt: string }>;
+        };
+        eventsBox.replaceChildren();
+        for (const ev of eData.events.slice(0, 8)) {
+          const li = document.createElement("li");
+          li.textContent = `[${ev.severity}] ${ev.type}: ${ev.summary}`;
+          eventsBox.append(li);
+        }
+      }
+    } catch {
+      statusNode.textContent = "API Offline";
+    }
+  }
+
+  document.querySelector("#btn-start-drill")?.addEventListener("click", async () => {
+    await fetch(`${apiBase}/incident/drill/start`, { method: "POST" });
+    await refreshAll();
+  });
+
+  document.querySelector("#btn-reset-drill")?.addEventListener("click", async () => {
+    await fetch(`${apiBase}/incident/drill/reset`, { method: "POST" });
+    await refreshAll();
+  });
+
+  document.querySelector("#btn-sim-dos")?.addEventListener("click", async () => {
+    await fetch(`${apiBase}/siem/simulate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scenario: "dos_burst" }),
+    });
+    await refreshAll();
+  });
+
+  document.querySelector("#btn-sim-sqli")?.addEventListener("click", async () => {
+    await fetch(`${apiBase}/siem/simulate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scenario: "sqli_probe" }),
+    });
+    await refreshAll();
+  });
+
+  killForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const res = await fetch(`${apiBase}/admin/registry/revoke`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${tokenInput.value.trim()}`,
+      },
+      body: JSON.stringify({ reason: reasonInput.value.trim() }),
+    });
+    const body = await res.json();
+    feedbackNode.textContent = res.ok
+      ? `Kill-Switch acionado! Versão ${body.revokedVersion} revogada. Teste agora em "Isto é oficial?".`
+      : `Resposta HTTP ${res.status}: ${body.error ?? "erro"}`;
+    await refreshAll();
+  });
+
+  document.querySelector("#btn-restore-demo")?.addEventListener("click", async () => {
+    const res = await fetch(`${apiBase}/admin/registry/restore`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${tokenInput.value.trim()}` },
+    });
+    feedbackNode.textContent = res.ok
+      ? "Estado de demonstração restaurado para vigente (v1)."
+      : `Resposta HTTP ${res.status}`;
+    await refreshAll();
+  });
+
+  setInterval(updateClock, 1000);
+  void refreshAll();
+</script>

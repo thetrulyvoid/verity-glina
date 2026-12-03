@@ -16,6 +16,7 @@ coverage/
 contracts/cache/
 contracts/artifacts/
 contracts/ignition/deployments/
+contracts/.local-deployment.json
 
 *.log
 .DS_Store

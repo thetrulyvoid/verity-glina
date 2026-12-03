@@ -1,36 +1,23 @@
-# Matriz de ameaças
+# Matriz de Ameaças — Verity Glina
 
-Esqueleto. Cenário fictício. Sem procedimento de ataque.
+Cenário fictício (Hacklab Glina 2026 — Desafio 10). Todas as ameaças estão mapeadas para controles implementados e testes automatizados.
 
 ## Atores
 
-| Ator                            | O que quer                                                         |
-| ------------------------------- | ------------------------------------------------------------------ |
-| Investidor                      | Saber, em poucos segundos, se um canal está na lista vigente.      |
-| Operador do registro            | Publicar e revogar versões sem perder a chave de publicação.       |
-| Pessoa que imita um canal       | Fazer um domínio, uma mensagem ou uma carteira parecerem oficiais. |
-| Pessoa que invade o atualizador | Publicar um hash que não corresponde à lista verdadeira.           |
+| Ator | Objetivo |
+| --- | --- |
+| Investidor | Verificar em 10 segundos se canal, arquivo, assessor ou assinatura é oficial. |
+| Operador do registro | Publicar listas assinadas e revogar versões comprometidas em segundos. |
+| Golpista (Engenharia Social / Drainer) | Imitar domínios, adulterar PDFs/áudios, clonar voz ou induzir `approve`/`Permit` ilimitado. |
+| Invasor do sistema atualizador | Explorar SQLi, XSS, upload, quebra de auth ou DDoS para publicar hash falso ou derrubar o verificador. |
 
-## Ativos
+## Superfícies, Riscos e Cobertura por Testes
 
-- A lista oficial e o hash publicado.
-- A chave que possui `PUBLISHER_ROLE`.
-- O site “Isto é oficial?” e a API `/verify`.
-- O esboço de administração em `/admin`.
-- A cópia local do laboratório e o banco SQLite.
-
-## Entradas
-
-| Entrada        | O que atravessa              | Nota desta fase                                                |
-| -------------- | ---------------------------- | -------------------------------------------------------------- |
-| `POST /verify` | Texto colado pelo investidor | Validado, corpo limitado, taxa limitada.                       |
-| `GET /health`  | Consulta de vida             | Não revela caminho nem segredo.                                |
-| `/admin`       | Operação futura              | Desligado sem token. Com token, responde que ainda não existe. |
-| RPC da Sepolia | Deploy e publicação          | URL e chave só no `.env`, fora do Git.                         |
-| Docker local   | API de laboratório           | Publicado apenas em `127.0.0.1`.                               |
-
-## TODO
-
-- Marcar impacto e probabilidade com o time.
-- Ligar cada linha ao teste que a cobre, quando o teste existir.
-- Revisar de novo antes de abrir a branch do laboratório.
+| Superfície / Entrada | Ameaça | Impacto | Probabilidade | Controle Implementado | Prova Automatizada |
+| --- | --- | --- | --- | --- | --- |
+| `POST /verify` | Homógrafos Unicode, typosquatting, engenharia social, texto misto | Alto | Alta | Normalização NFKC, Damerau-Levenshtein, extrator multicanal, regex com negação | `packages/shared/src/heuristics.test.ts` + `GET /verify/benchmark` (`FPR <= 5%`) |
+| `POST /verify` (Flood / DoS) | Negação de serviço por enxurrada ou payload gigante | Alto | Alta | `@nestjs/throttler` (`HTTP 429`), `express.json({ limit: "16kb" })` (`HTTP 413`), Helmet | `apps/api/test/platform.test.ts` + `lab/lab.test.mjs` (`autocannon`) |
+| `POST /seals/*` & Browser | Áudio deepfake em ligação, PDF adulterado ou com `/JS` | Crítico | Alta | Handshake EIP-712 (120s), SHA-256 + forense client-side (zero upload) | `packages/shared/src/forensics.test.ts` + `apps/api/test/platform.test.ts` |
+| `POST /wallet/inspect` | Wallet drainer via `approve(MaxUint256)`, `setApprovalForAll`, `Permit` | Crítico | Alta | Decodificador ABI/EIP-712 + simulação EVM + classificação de risco + Lina | `packages/shared/src/wallet.test.ts` + `apps/api/test/platform.test.ts` |
+| `/admin/*` & `RegistroOficial.sol` | Publicação não autorizada, brute force, vazamento de token/chave | Crítico | Média | `AdminGuard` (`timingSafeEqual`), `AccessControl` (`PUBLISHER_ROLE`), logger redigido | `contracts/test/RegistroOficial.ts` + `apps/api/test/logger.test.ts` |
+| Lab: Login, Painel, Upload, DB | SQLi, Stored XSS, Path Traversal, senhas em claro, falta de SIEM | Crítico | Alta | Prepared statements, `Argon2id`, magic bytes + UUID, CSP, Mini-SIEM | `lab/lab.test.mjs` (`6/6` explorados em `:4001`, `6/6` bloqueados em `:4002`) |

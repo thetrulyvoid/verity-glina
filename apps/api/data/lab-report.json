@@ -1,0 +1,116 @@
+{
+  "executedAt": "2026-12-03T18:11:59.556Z",
+  "mode": "dual_container_verified",
+  "targetSystem": "Portal do Atualizador Glina (Fictício, 127.0.0.1)",
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "Crítica",
+      "title": "SQL Injection no login administrativo",
+      "impact": "Bypass de autenticação como admin sem conhecer a senha.",
+      "vulnerableResult": {
+        "exploited": true,
+        "status": 200
+      },
+      "hardenedResult": {
+        "blocked": true,
+        "status": 401
+      },
+      "mitigation": "Prepared statements parametrizados (?) + validação estrita de entrada.",
+      "testRef": "lab/lab.test.mjs"
+    },
+    {
+      "id": "F02",
+      "severity": "Crítica",
+      "title": "Quebra de autorização + segredo exposto na rotina on-chain",
+      "impact": "Usuário comum publica hash falso e API retorna segredo de publicação na resposta.",
+      "vulnerableResult": {
+        "exploited": true,
+        "status": 200
+      },
+      "hardenedResult": {
+        "blocked": true,
+        "status": 403
+      },
+      "mitigation": "RBAC estrito (role === 'admin'), segredos só em env e resposta sem vazar chaves.",
+      "testRef": "lab/lab.test.mjs"
+    },
+    {
+      "id": "F03",
+      "severity": "Alta",
+      "title": "Senhas em texto claro e tokens de sessão previsíveis",
+      "impact": "Forjamento trivial de sessão e comprometimento imediato em vazamento de banco.",
+      "vulnerableResult": {
+        "exploited": true,
+        "status": 200
+      },
+      "hardenedResult": {
+        "blocked": true,
+        "status": 200
+      },
+      "mitigation": "Hash Argon2id nas senhas e tokens aleatórios de 256 bits comparados com timingSafeEqual.",
+      "testRef": "lab/lab.test.mjs"
+    },
+    {
+      "id": "F04",
+      "severity": "Alta",
+      "title": "Stored XSS e Path Traversal no envio de documentos",
+      "impact": "Escrita fora do diretório e execução de scripts no navegador do administrador.",
+      "vulnerableResult": {
+        "exploited": true,
+        "status": 201
+      },
+      "hardenedResult": {
+        "blocked": true,
+        "status": 400
+      },
+      "mitigation": "Bloqueio de traversal, validação de magic bytes (PDF/PNG), escape HTML e CSP estrita.",
+      "testRef": "lab/lab.test.mjs"
+    },
+    {
+      "id": "F05",
+      "severity": "Alta",
+      "title": "Falta de rate limit e limite de corpo (negação de serviço / DoS)",
+      "impact": "Flood derruba ou degrada a API e payloads gigantes esgotam memória.",
+      "vulnerableResult": {
+        "exploited": true,
+        "status": 401
+      },
+      "hardenedResult": {
+        "blocked": true,
+        "status": 413
+      },
+      "mitigation": "Rate limiting (HTTP 429), limite de corpo (16kb -> HTTP 413) e estabilidade sob carga.",
+      "testRef": "lab/lab.test.mjs + lab/load.mjs"
+    },
+    {
+      "id": "F06",
+      "severity": "Média",
+      "title": "Ausência de monitoramento e alerta de incidente",
+      "impact": "Ataques passam despercebidos e a empresa demora horas para reagir.",
+      "vulnerableResult": {
+        "exploited": true,
+        "status": 200
+      },
+      "hardenedResult": {
+        "blocked": true,
+        "status": 200
+      },
+      "mitigation": "Mini-SIEM registrando SQLi, traversal, falhas de auth e rajadas 429 com alertas.",
+      "testRef": "lab/lab.test.mjs"
+    }
+  ],
+  "loadTest": {
+    "url": "http://127.0.0.1:<ephemeral>/health",
+    "connections": 20,
+    "durationSeconds": 2,
+    "requestsPerSecAvg": 3510.5,
+    "totalRequests": 7020,
+    "status4xxRateLimited": 7002,
+    "errors": 0,
+    "timeouts": 0,
+    "latencyAvgMs": 5.14,
+    "serviceHealthyUnderLoad": true
+  },
+  "siemEventsCapturedOnHardened": 50
+}

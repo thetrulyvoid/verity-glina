@@ -4,27 +4,124 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
 <BaseLayout
-  title="Protocolo"
-  description="Esboço do registro oficial assinado: versão, validade, hash e revogação."
+  title="Protocolo, Benchmark & Widget"
+  description="Cadeia de confiança EIP-712 + RegistroOficial.sol, matriz de confusão do benchmark anti-phishing e bookmarklet multicanal."
 >
-  <h1>Protocolo</h1>
+  <h1>Protocolo, Benchmark & Bookmarklet</h1>
   <p class="lead">
-    O registro oficial fictício lista canais, domínios e carteiras. O contrato na testnet guarda o
-    hash, a versão e a validade. A lista em si fica fora da cadeia.
+    Entenda a cadeia criptográfica do Registro Oficial, veja a precisão e taxa de falsos positivos
+    ao vivo sobre 40 casos sintéticos e instale o atalho de verificação rápida.
   </p>
+
   <section class="panel">
-    <h2>O que é assinado</h2>
-    <p>Versão, datas, entradas, status e o endereço de quem assina. A assinatura fica de fora do hash.</p>
+    <h2>Registro Oficial Ativo (EIP-712 + Prova On-Chain)</h2>
+    <div id="registry-info" class="note">Consultando GET /registry/status…</div>
   </section>
+
   <section class="panel">
-    <h2>Publicação</h2>
-    <p>Quem tem o papel de publicação envia a versão, o hash e a validade para o contrato.</p>
+    <h2>Benchmark Científico Anti-Phishing (40 Casos: 20 Legítimos vs 20 Ataques)</h2>
+    <div class="grid-3" id="bench-kpis">
+      <div class="kpi-card">
+        <span class="kpi-label">Taxa de Falsos Positivos (Meta ≤ 5%)</span>
+        <span id="bench-fpr" class="kpi-value">—</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Recall / Detecção (Meta ≥ 90%)</span>
+        <span id="bench-recall" class="kpi-value">—</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Precisão & F1-Score</span>
+        <span id="bench-f1" class="kpi-value">—</span>
+      </div>
+    </div>
+    <p id="bench-matrix" class="note" style="margin-top:0.75rem;"></p>
   </section>
+
   <section class="panel">
-    <h2>Revogação</h2>
-    <p>Uma versão publicada pode ser revogada com um motivo curto. O histórico permanece legível.</p>
+    <h2>Widget / Bookmarklet Multicanal (Verificação de Qualquer Página)</h2>
+    <p class="note">
+      Arraste o botão abaixo para a barra de favoritos do navegador. Em qualquer site ou seleção de
+      texto, clique nele para abrir o Verity Glina já conferindo o endereço ou texto selecionado:
+    </p>
+    <p>
+      <a
+        id="bookmarklet-link"
+        class="btn"
+        href="javascript:(()=>{const q=encodeURIComponent(window.getSelection()?.toString().trim()||location.href);window.open('http://127.0.0.1:4321/?q='+q,'_blank');})();"
+      >
+        Verificar com Verity Glina
+      </a>
+    </p>
   </section>
+
   <Lina
-    text="O protocolo diz o que está na lista e até quando. Ele não escolhe um investimento por você."
+    text="Medimos falsos positivos em CI para que avisos de segurança reais não atrapalhem comunicações legítimas."
   />
 </BaseLayout>
+
+<script>
+  const configured = import.meta.env.PUBLIC_API_URL;
+  const apiBase =
+    typeof configured === "string" && configured.length > 0
+      ? configured.replace(/\/$/, "")
+      : "http://127.0.0.1:3000";
+
+  const regBox = document.querySelector("#registry-info") as HTMLElement;
+  const fprNode = document.querySelector("#bench-fpr") as HTMLElement;
+  const recallNode = document.querySelector("#bench-recall") as HTMLElement;
+  const f1Node = document.querySelector("#bench-f1") as HTMLElement;
+  const matrixNode = document.querySelector("#bench-matrix") as HTMLElement;
+
+  async function loadProtocolData() {
+    try {
+      const [regRes, benchRes] = await Promise.all([
+        fetch(`${apiBase}/registry/status`),
+        fetch(`${apiBase}/verify/benchmark`),
+      ]);
+      if (regRes.ok) {
+        const reg = (await regRes.json()) as {
+          version: number;
+          signer: string;
+          registryHash: string;
+          signatureValid: boolean;
+          entryCount: number;
+          onChainProof: { source: string; revokedOnChain: boolean | null };
+        };
+        regBox.replaceChildren();
+        const p1 = document.createElement("p");
+        p1.textContent = `Versão: ${reg.version} · Entradas: ${reg.entryCount} · Assinatura EIP-712: ${
+          reg.signatureValid ? "Válida ✅" : "Inválida ❌"
+        } · Fonte: ${reg.onChainProof.source}`;
+        const p2 = document.createElement("p");
+        p2.className = "mono";
+        p2.textContent = `Hash keccak256: ${reg.registryHash} · Signer: ${reg.signer}`;
+        regBox.append(p1, p2);
+      }
+
+      if (benchRes.ok) {
+        const b = (await benchRes.json()) as {
+          total: number;
+          truePositives: number;
+          trueNegatives: number;
+          falsePositives: number;
+          falseNegatives: number;
+          precision: number;
+          recall: number;
+          f1Score: number;
+          falsePositiveRate: number;
+          passesGate: boolean;
+        };
+        fprNode.textContent = `${(b.falsePositiveRate * 100).toFixed(1)}%`;
+        recallNode.textContent = `${(b.recall * 100).toFixed(1)}%`;
+        f1Node.textContent = `${(b.precision * 100).toFixed(1)}% / ${(b.f1Score * 100).toFixed(1)}%`;
+        matrixNode.textContent = `Matriz de confusão (${b.total} casos): VP=${b.truePositives}, VN=${b.trueNegatives}, FP=${b.falsePositives}, FN=${b.falseNegatives} · Gate de CI: ${
+          b.passesGate ? "APROVADO ✅" : "REPROVADO ❌"
+        }`;
+      }
+    } catch {
+      regBox.textContent = "Conecte a API local para visualizar o registro e o benchmark ao vivo.";
+    }
+  }
+
+  void loadProtocolData();
+</script>

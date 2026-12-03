@@ -1,11 +1,16 @@
 import request from "supertest";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { AppHandle } from "../src/app.js";
 import { testApp } from "./helpers.js";
 
-const handle = testApp();
+let handle: AppHandle;
 
-afterAll(() => {
-  handle.close();
+beforeAll(async () => {
+  handle = await testApp();
+});
+
+afterAll(async () => {
+  await handle.close();
 });
 
 describe("GET /health", () => {
@@ -17,7 +22,7 @@ describe("GET /health", () => {
     expect(response.headers["cross-origin-resource-policy"]).toBe("cross-origin");
   });
 
-  it("returns 404 for an unknown path and keeps the admin route disabled", async () => {
+  it("returns 404 for an unknown path and keeps the admin route disabled without token", async () => {
     const missing = await request(handle.app).get("/nao-existe");
     expect(missing.status).toBe(404);
     expect(missing.body).toEqual({ error: "not_found" });

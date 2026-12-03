@@ -14,3 +14,27 @@ services:
       SITE_ORIGINS: http://127.0.0.1:4321,http://localhost:4321
       ADMIN_TOKEN: ""
     restart: "no"
+
+  vulnerable-app:
+    build:
+      context: ..
+      dockerfile: lab/Dockerfile
+    command: ["node", "lab/vulnerable-app/server.mjs"]
+    ports:
+      - "127.0.0.1:4001:4001"
+    environment:
+      LAB_HOST: 0.0.0.0
+      LAB_PORT: "4001"
+    restart: "no"
+
+  hardened-app:
+    build:
+      context: ..
+      dockerfile: lab/Dockerfile
+    command: ["node", "lab/hardened-app/server.mjs"]
+    ports:
+      - "127.0.0.1:4002:4002"
+    environment:
+      LAB_HOST: 0.0.0.0
+      LAB_PORT: "4002"
+    restart: "no"

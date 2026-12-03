@@ -7,10 +7,13 @@
     "compile": "hardhat compile",
     "test": "hardhat test",
     "typecheck": "hardhat compile && tsc -p tsconfig.json --noEmit",
+    "node:local": "hardhat node --hostname 127.0.0.1 --port 8545",
+    "bootstrap:local": "hardhat run scripts/bootstrap-local.ts --network localhost",
     "deploy:sepolia": "hardhat run scripts/deploy-sepolia.ts --network sepolia"
   },
   "dependencies": {
-    "@openzeppelin/contracts": "5.6.1"
+    "@openzeppelin/contracts": "5.6.1",
+    "@verity/shared": "0.1.0"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-ignition": "3.1.10",

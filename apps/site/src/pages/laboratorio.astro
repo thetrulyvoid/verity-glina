@@ -4,32 +4,171 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
 <BaseLayout
-  title="Laboratório"
-  description="O laboratório de segurança roda apenas na máquina local."
+  title="Laboratório Red vs Blue"
+  description="Arena local de segurança comparando o alvo vulnerável (127.0.0.1:4001) e a cópia blindada (127.0.0.1:4002), com teste de sobrecarga DDoS."
 >
-  <h1>Laboratório</h1>
+  <h1>Arena Red Team vs Blue Team</h1>
   <p class="lead">
-    O laboratório é uma cópia local, no Docker, para o time atacar e corrigir o próprio sistema. Ele
-    não aponta para a internet.
+    A blockchain é difícil de adulterar, mas quem grava nela pode ter SQLi, XSS, quebra de
+    autorização ou cair por DDoS. Aqui atacamos e blindamos exclusivamente a nossa própria cópia em
+    <code>127.0.0.1</code>.
   </p>
+
   <section class="panel">
-    <h2>O que já nasce protegido</h2>
-    <ul class="section-list">
-      <li>Cabeçalhos de segurança, limite de requisições e corpo pequeno.</li>
-      <li>Validação da entrada e erros sem detalhe interno.</li>
-      <li>Admin desligado enquanto não houver um token fora do repositório.</li>
-    </ul>
+    <h2>Resumo da Última Execução Automatizada</h2>
+    <div id="lab-kpis" class="grid-3">
+      <div class="kpi-card">
+        <span class="kpi-label">Falhas reproduzidas no alvo frágil</span>
+        <span id="kpi-vuln" class="kpi-value">—</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Bloqueadas na cópia blindada</span>
+        <span id="kpi-hard" class="kpi-value">—</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Carga DDoS (autocannon)</span>
+        <span id="kpi-ddos" class="kpi-value">—</span>
+      </div>
+    </div>
+    <p id="lab-meta" class="note" style="margin-top:0.75rem;"></p>
   </section>
+
   <section class="panel">
-    <h2>O que fica para depois</h2>
-    <p>
-      As falhas de propósito entram só na branch <code>lab/vulnerable</code>, que não deve ser
-      publicada. Esta linha permanece o baseline seguro.
+    <h2>As 6 Falhas Testadas (Ordenadas por Gravidade)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Gravidade</th>
+            <th>Falha & Impacto</th>
+            <th>Alvo Vulnerável (:4001)</th>
+            <th>Alvo Blindado (:4002)</th>
+            <th>Correção Aplicada</th>
+          </tr>
+        </thead>
+        <tbody id="lab-table-body">
+          <tr><td colspan="6">Carregando evidências de GET /lab/report…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Como Reproduzir Localmente</h2>
+    <p class="mono">npm run lab:verify -w @verity/lab</p>
+    <p class="mono">docker compose -f lab/docker-compose.yml up --build</p>
+    <p class="note">
+      A API principal (<code>apps/api</code>) permanece 100% blindada. Todo código frágil fica
+      confinado a <code>lab/vulnerable-app</code> e restrito a <code>127.0.0.1</code>.
     </p>
   </section>
-  <section class="panel">
-    <h2>Como subir</h2>
-    <p>Na raiz do repositório, com o Docker ligado: <code>docker compose -f lab/docker-compose.yml up --build</code></p>
-  </section>
-  <Lina text="Aqui a gente treina a defesa na nossa própria cópia. Eu não ensino a atacar o sistema de outra pessoa." />
+
+  <Lina
+    text="No laboratório atacamos apenas a nossa própria cópia local para provar que cada porta de entrada foi fechada com testes automatizados."
+  />
 </BaseLayout>
+
+<script>
+  const configured = import.meta.env.PUBLIC_API_URL;
+  const apiBase =
+    typeof configured === "string" && configured.length > 0
+      ? configured.replace(/\/$/, "")
+      : "http://127.0.0.1:3000";
+
+  const kpiVuln = document.querySelector("#kpi-vuln") as HTMLElement;
+  const kpiHard = document.querySelector("#kpi-hard") as HTMLElement;
+  const kpiDdos = document.querySelector("#kpi-ddos") as HTMLElement;
+  const labMeta = document.querySelector("#lab-meta") as HTMLElement;
+  const tbody = document.querySelector("#lab-table-body") as HTMLElement;
+
+  interface LabFinding {
+    id: string;
+    severity: string;
+    title: string;
+    impact: string;
+    vulnerableResult: { exploited: boolean; status: number };
+    hardenedResult: { blocked: boolean; status: number };
+    mitigation: string;
+  }
+
+  interface LabReport {
+    executedAt: string | null;
+    mode: string;
+    findings: LabFinding[];
+    loadTest: {
+      requestsPerSecAvg: number;
+      status4xxRateLimited: number;
+      errors: number;
+      serviceHealthyUnderLoad: boolean;
+    } | null;
+    siemEventsCapturedOnHardened?: number;
+  }
+
+  async function loadLabReport() {
+    try {
+      const res = await fetch(`${apiBase}/lab/report`);
+      if (!res.ok) throw new Error("http");
+      const report = (await res.json()) as LabReport;
+
+      if (!report.findings || report.findings.length === 0) {
+        labMeta.textContent = "Execute `npm run lab:verify -w @verity/lab` para popular o relatório.";
+        return;
+      }
+
+      const exploitedCount = report.findings.filter((f) => f.vulnerableResult.exploited).length;
+      const blockedCount = report.findings.filter((f) => f.hardenedResult.blocked).length;
+
+      kpiVuln.textContent = `${exploitedCount} / ${report.findings.length} exploradas`;
+      kpiHard.textContent = `${blockedCount} / ${report.findings.length} bloqueadas`;
+      kpiDdos.textContent = report.loadTest
+        ? `${report.loadTest.requestsPerSecAvg} req/s · ${report.loadTest.status4xxRateLimited} bloqueios 429 (${report.loadTest.errors} erros)`
+        : "—";
+      labMeta.textContent = `Executado em ${report.executedAt ?? "—"} · Eventos capturados no Mini-SIEM: ${report.siemEventsCapturedOnHardened ?? 0}`;
+
+      tbody.replaceChildren();
+      for (const f of report.findings) {
+        const tr = document.createElement("tr");
+
+        const tdId = document.createElement("td");
+        tdId.className = "mono";
+        tdId.textContent = f.id;
+
+        const tdSev = document.createElement("td");
+        const sevBadge = document.createElement("span");
+        sevBadge.className = "badge-pill";
+        sevBadge.dataset.tone = f.severity === "Crítica" ? "danger" : "warning";
+        sevBadge.textContent = f.severity;
+        tdSev.append(sevBadge);
+
+        const tdTitle = document.createElement("td");
+        const strong = document.createElement("strong");
+        strong.textContent = f.title;
+        const pImpact = document.createElement("div");
+        pImpact.className = "note";
+        pImpact.textContent = f.impact;
+        tdTitle.append(strong, pImpact);
+
+        const tdVuln = document.createElement("td");
+        tdVuln.textContent = f.vulnerableResult.exploited
+          ? `Explorado ❌ (HTTP ${f.vulnerableResult.status})`
+          : "Não explorado";
+
+        const tdHard = document.createElement("td");
+        tdHard.textContent = f.hardenedResult.blocked
+          ? `Bloqueado ✅ (HTTP ${f.hardenedResult.status})`
+          : "Falhou ❌";
+
+        const tdMit = document.createElement("td");
+        tdMit.textContent = f.mitigation;
+
+        tr.append(tdId, tdSev, tdTitle, tdVuln, tdHard, tdMit);
+        tbody.append(tr);
+      }
+    } catch {
+      labMeta.textContent = "Conecte a API local (127.0.0.1:3000) para carregar o relatório ao vivo.";
+    }
+  }
+
+  void loadLabReport();
+</script>

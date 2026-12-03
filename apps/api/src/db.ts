@@ -17,7 +17,43 @@ export function openDatabase(databasePath: string): Database.Database {
       canonical_hash TEXT NOT NULL,
       valid_until TEXT NOT NULL,
       payload TEXT NOT NULL,
+      revoked INTEGER NOT NULL DEFAULT 0,
+      revoke_reason TEXT,
       stored_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS siem_events (
+      id TEXT PRIMARY KEY,
+      type TEXT NOT NULL,
+      severity TEXT NOT NULL,
+      source TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS siem_alerts (
+      id TEXT PRIMARY KEY,
+      rule_id TEXT NOT NULL,
+      severity TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      event_count INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      triggered_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS communiques (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      payload TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS session_handshakes (
+      session_code TEXT PRIMARY KEY,
+      payload TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
     );
   `);
   return db;

@@ -5,65 +5,233 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 
 <BaseLayout
   title="Isto é oficial?"
-  description="Confira se um link, uma mensagem ou uma carteira aparece no registro oficial fictício da Glina."
+  description="Confira em 10 segundos se um link, mensagem, carteira, PDF, áudio ou assessor em ligação é oficial da Glina."
 >
-  <h1>Isto é oficial?</h1>
+  <h1>Isto é oficial? — Verificação em 10 segundos</h1>
   <p class="lead">
-    Cole um domínio, um link, uma mensagem ou uma carteira. O verificador compara com o registro
-    de exemplo e responde em um destes três estados: reconhecido, não reconhecido ou não foi
-    possível confirmar.
+    Confira canais, links, carteiras, mensagens de WhatsApp, PDFs/áudios (100% no seu navegador) e
+    assessores em ligação contra o Registro Oficial assinado em EIP-712.
   </p>
-  <form id="verify-form" class="panel">
-    <div class="field">
-      <label for="kind">Tipo</label>
-      <select id="kind" name="kind">
-        <option value="domain">Domínio ou link</option>
-        <option value="wallet">Carteira</option>
-        <option value="channel">Canal</option>
-        <option value="message">Mensagem</option>
-      </select>
+
+  <div class="tabs" role="tablist" aria-label="Modos de verificação">
+    <button
+      class="tab-btn"
+      type="button"
+      role="tab"
+      id="tab-verify"
+      aria-selected="true"
+      aria-controls="panel-verify"
+    >
+      Link / Carteira / Mensagem
+    </button>
+    <button
+      class="tab-btn"
+      type="button"
+      role="tab"
+      id="tab-forensics"
+      aria-selected="false"
+      aria-controls="panel-forensics"
+    >
+      PDF ou Áudio (Zero Upload)
+    </button>
+    <button
+      class="tab-btn"
+      type="button"
+      role="tab"
+      id="tab-handshake"
+      aria-selected="false"
+      aria-controls="panel-handshake"
+    >
+      Assessor em Ligação (Anti-Deepfake)
+    </button>
+    <button
+      class="tab-btn"
+      type="button"
+      role="tab"
+      id="tab-communiques"
+      aria-selected="false"
+      aria-controls="panel-communiques"
+    >
+      Comunicados Assinados
+    </button>
+  </div>
+
+  <section id="panel-verify" role="tabpanel" aria-labelledby="tab-verify" class="panel">
+    <form id="verify-form">
+      <div class="grid-2">
+        <div class="field">
+          <label for="kind">O que você quer conferir?</label>
+          <select id="kind" name="kind">
+            <option value="message">Mensagem inteira (WhatsApp / E-mail / SMS)</option>
+            <option value="domain">Domínio ou link</option>
+            <option value="wallet">Endereço de carteira (0x...)</option>
+            <option value="channel">Canal oficial exato</option>
+            <option value="communique">Código de comunicado (COM-...)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="quick-examples">Testar exemplo rápido (1 clique)</label>
+          <div id="quick-examples" class="btn-row" style="margin-top: 0;">
+            <button
+              type="button"
+              class="chip-btn"
+              data-kind="domain"
+              data-value="https://glina.example/inicio"
+            >
+              Oficial (glina.example)
+            </button>
+            <button
+              type="button"
+              class="chip-btn"
+              data-kind="domain"
+              data-value="https://gl1na.example/login"
+            >
+              Imitação (gl1na)
+            </button>
+            <button
+              type="button"
+              class="chip-btn"
+              data-kind="message"
+              data-value="URGENTE: veja o aviso em https://glina.example/comunicados e transfira a taxa para 0x8888888888888888888888888888888888888888 antes das 18h."
+            >
+              WhatsApp Misto
+            </button>
+            <button
+              type="button"
+              class="chip-btn"
+              data-kind="domain"
+              data-value="antigo.glina.example"
+            >
+              Domínio Revogado
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="value">Cole aqui o texto, link, carteira ou código</label>
+        <textarea
+          id="value"
+          name="value"
+          required
+          maxlength="2000"
+          spellcheck="false"
+          placeholder="Ex.: glina.example ou cole a mensagem inteira recebida no WhatsApp..."
+        ></textarea>
+      </div>
+      <button type="submit" class="btn">Verificar em 10s</button>
+    </form>
+  </section>
+
+  <section
+    id="panel-forensics"
+    role="tabpanel"
+    aria-labelledby="tab-forensics"
+    class="panel"
+    hidden
+  >
+    <h2>Auditoria Forense de PDF e Áudio (100% no Navegador)</h2>
+    <p class="note">
+      Privacidade total: o arquivo <strong>nunca sai do seu dispositivo</strong>. Calculamos o
+      <code>SHA-256</code> via Web Crypto API, inspecionamos metadados, scripts embutidos e blocos
+      C2PA localmente, e enviamos apenas o hash para conferir no Registro Oficial.
+    </p>
+    <div id="file-dropzone" class="dropzone">
+      <label for="forensic-file" style="display:block; margin-bottom:0.5rem;">
+        Selecione um arquivo PDF, MP3, WAV ou M4A
+      </label>
+      <input id="forensic-file" type="file" accept=".pdf,.mp3,.wav,.m4a,.ogg,application/pdf,audio/*" />
+      <div class="btn-row" style="justify-content:center; margin-top:0.85rem;">
+        <button type="button" class="chip-btn" id="sample-pdf-risky">
+          Simular PDF adulterado (com /JavaScript)
+        </button>
+        <button type="button" class="chip-btn" id="sample-audio-synth">
+          Simular Áudio com metadado de síntese IA
+        </button>
+        <button type="button" class="chip-btn" id="sample-official-hash">
+          Simular Cartilha Oficial (SHA-256 listado)
+        </button>
+      </div>
     </div>
-    <div class="field">
-      <label for="value">Valor para conferir</label>
-      <input
-        id="value"
-        name="value"
-        type="text"
-        required
-        maxlength="500"
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="glina.example"
-      />
+    <div id="forensic-output" class="result" hidden></div>
+  </section>
+
+  <section
+    id="panel-handshake"
+    role="tabpanel"
+    aria-labelledby="tab-handshake"
+    class="panel"
+    hidden
+  >
+    <h2>Handshake Anti-Deepfake — Valide Quem Está na Ligação</h2>
+    <p class="note">
+      Áudios e vozes podem ser clonados por IA. Peça ao assessor da Glina um
+      <strong>Código de Sessão Dinâmico</strong> (válido por 120 segundos e assinado em EIP-712) e
+      confira aqui ao vivo.
+    </p>
+    <div class="grid-2">
+      <div class="kpi-card">
+        <h3>1. Lado do Assessor (Simulação)</h3>
+        <div class="field" style="margin-top:0.5rem;">
+          <label for="advisor-id">Assessor Fictício</label>
+          <select id="advisor-id">
+            <option value="adv-ana-01">Ana Silva (adv-ana-01 · Ativa)</option>
+            <option value="adv-desconhecido">Assessor Não Listado (teste negativo)</option>
+          </select>
+        </div>
+        <button type="button" class="btn" id="btn-gen-session">Gerar Código Dinâmico (120s)</button>
+        <div id="session-generated" class="note" style="margin-top:0.65rem;"></div>
+      </div>
+
+      <div class="kpi-card">
+        <h3>2. Lado do Investidor (Conferência)</h3>
+        <form id="session-verify-form" style="margin-top:0.5rem;">
+          <div class="field">
+            <label for="session-code-input">Código informado na ligação</label>
+            <input
+              id="session-code-input"
+              type="text"
+              placeholder="GLINA-1234"
+              maxlength="24"
+              required
+            />
+          </div>
+          <button type="submit" class="btn">Validar Assessor Agora</button>
+        </form>
+      </div>
     </div>
-    <button type="submit">Verificar</button>
-    <p class="note">Exemplo fictício: <span>glina.example</span> ou <span>gl1na.example</span>.</p>
-  </form>
+    <div id="session-result" class="result" hidden></div>
+  </section>
+
+  <section
+    id="panel-communiques"
+    role="tabpanel"
+    aria-labelledby="tab-communiques"
+    class="panel"
+    hidden
+  >
+    <h2>Comunicados Oficiais Assinados (EIP-712)</h2>
+    <p class="note">
+      Todo comunicado oficial carrega assinatura criptográfica EIP-712. Se uma única letra for
+      alterada, a verificação acusa adulteração imediatamente.
+    </p>
+    <div id="communiques-list"></div>
+    <div id="communique-verify-result" class="result" hidden></div>
+  </section>
+
   <section id="result" class="result" aria-live="polite" aria-busy="false" hidden></section>
+
   <Lina
-    text="Eu explico o que o registro conseguiu mostrar. Eu não recomendo investimento e não invento uma regra que não esteja escrita."
+    text="Eu explico o que o registro oficial assinado e as análises locais encontraram. Eu não recomendo investimentos e nunca invento regras fora do protocolo."
   />
+
   <noscript>
-    <p>Para consultar o verificador, ative o JavaScript. A página continua navegável sem ele.</p>
+    <p>Para consultar o verificador interativo, ative o JavaScript. A página continua navegável sem ele.</p>
   </noscript>
 </BaseLayout>
 
 <script>
-  const formNode = document.querySelector("#verify-form");
-  const resultNode = document.querySelector("#result");
-  const linaNode = document.querySelector("#lina-text");
-
-  if (
-    !(formNode instanceof HTMLFormElement) ||
-    !(resultNode instanceof HTMLElement) ||
-    !(linaNode instanceof HTMLElement)
-  ) {
-    throw new Error("formulario ausente");
-  }
-
-  const form: HTMLFormElement = formNode;
-  const result: HTMLElement = resultNode;
-  const lina: HTMLElement = linaNode;
+  import { inspectArtifactBytes } from "@verity/shared";
 
   const configured = import.meta.env.PUBLIC_API_URL;
   const apiBase =
@@ -71,139 +239,410 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       ? configured.replace(/\/$/, "")
       : "http://127.0.0.1:3000";
 
+  const lina = document.querySelector("#lina-text") as HTMLElement;
+  const result = document.querySelector("#result") as HTMLElement;
+
+  // Tabs logic
+  const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  const tabPanels = Array.from(document.querySelectorAll<HTMLElement>('[role="tabpanel"]'));
+
+  for (const btn of tabButtons) {
+    btn.addEventListener("click", () => {
+      const targetId = btn.getAttribute("aria-controls");
+      for (const b of tabButtons) {
+        b.setAttribute("aria-selected", String(b === btn));
+      }
+      for (const panel of tabPanels) {
+        panel.hidden = panel.id !== targetId;
+      }
+      result.hidden = true;
+    });
+  }
+
+  // Tab 1: Verify form
+  const form = document.querySelector("#verify-form") as HTMLFormElement;
+  const kindSelect = document.querySelector("#kind") as HTMLSelectElement;
+  const valueInput = document.querySelector("#value") as HTMLTextAreaElement;
+
   const titles = {
-    recognized: "Reconhecido no registro",
+    recognized: "Reconhecido no registro oficial",
     not_recognized: "Não reconhecido",
     cannot_confirm: "Não foi possível confirmar",
   } as const;
 
-  const linaCopy = {
-    recognized:
-      "Este valor aparece na lista desta versão. Confira a validade e compare o endereço caractere por caractere.",
-    not_recognized:
-      "Não encontrei este valor como canal ativo, ou ele só se parece com um canal da lista. Pare e confira cada caractere.",
-    cannot_confirm:
-      "Com o que temos agora, eu não consigo confirmar. Falta de confirmação não torna o canal oficial.",
-  } as const;
-
   type Status = keyof typeof titles;
 
-  interface Heuristic {
-    id: string;
-    severity: string;
-    explanation: string;
+  for (const chip of document.querySelectorAll<HTMLButtonElement>("[data-kind][data-value]")) {
+    chip.addEventListener("click", () => {
+      kindSelect.value = chip.dataset.kind ?? "message";
+      valueInput.value = chip.dataset.value ?? "";
+      form.requestSubmit();
+    });
   }
 
-  interface VerifyBody {
+  interface VerifyApiResponse {
     status: Status;
     reasons: string[];
-    heuristics: Heuristic[];
+    heuristics: Array<{ id: string; severity: string; explanation: string }>;
     registryVersion: number | null;
     validUntil: string | null;
-  }
-
-  function isStatus(value: unknown): value is Status {
-    return value === "recognized" || value === "not_recognized" || value === "cannot_confirm";
-  }
-
-  function readBody(value: unknown): VerifyBody | null {
-    if (!value || typeof value !== "object") {
-      return null;
-    }
-    const record = value as Record<string, unknown>;
-    if (!isStatus(record.status) || !Array.isArray(record.reasons)) {
-      return null;
-    }
-    const reasons = record.reasons.filter((item): item is string => typeof item === "string");
-    const heuristics = Array.isArray(record.heuristics)
-      ? record.heuristics.flatMap((item) => {
-          if (!item || typeof item !== "object") {
-            return [];
-          }
-          const heuristic = item as Record<string, unknown>;
-          if (typeof heuristic.explanation !== "string") {
-            return [];
-          }
-          return [
-            {
-              id: typeof heuristic.id === "string" ? heuristic.id : "nota",
-              severity: typeof heuristic.severity === "string" ? heuristic.severity : "info",
-              explanation: heuristic.explanation,
-            },
-          ];
-        })
-      : [];
-    return {
-      status: record.status,
-      reasons,
-      heuristics,
-      registryVersion: typeof record.registryVersion === "number" ? record.registryVersion : null,
-      validUntil: typeof record.validUntil === "string" ? record.validUntil : null,
+    signatureValid?: boolean;
+    onChainProof?: {
+      verified: boolean;
+      chainId: number | null;
+      contractAddress: string | null;
+      hashMatchesOnChain: boolean | null;
+      revokedOnChain: boolean | null;
+      source: string;
     };
+    extractedEntities?: Array<{
+      kind: string;
+      raw: string;
+      normalized: string;
+      status: Status;
+      note: string;
+    }>;
+    linaExplanation?: string;
   }
 
-  function showMessage(status: Status, paragraphs: string[], details: string[]) {
+  function renderVerifyResult(body: VerifyApiResponse) {
     result.hidden = false;
-    result.dataset.status = status;
+    result.dataset.status = body.status;
     result.setAttribute("aria-busy", "false");
     result.replaceChildren();
+
     const heading = document.createElement("h2");
-    heading.textContent = titles[status];
+    heading.textContent = titles[body.status];
     result.append(heading);
-    for (const paragraph of paragraphs) {
-      const element = document.createElement("p");
-      element.textContent = paragraph;
-      result.append(element);
+
+    for (const reason of body.reasons) {
+      const p = document.createElement("p");
+      p.textContent = reason;
+      result.append(p);
     }
-    if (details.length > 0) {
+
+    if (body.extractedEntities && body.extractedEntities.length > 0) {
+      const sub = document.createElement("h3");
+      sub.textContent = "Entidades extraídas do texto";
+      result.append(sub);
       const list = document.createElement("ul");
-      for (const detail of details) {
-        const item = document.createElement("li");
-        item.textContent = detail;
-        list.append(item);
+      for (const ent of body.extractedEntities) {
+        const li = document.createElement("li");
+        li.textContent = `[${ent.kind}] ${ent.normalized} → ${titles[ent.status]} (${ent.note})`;
+        list.append(li);
       }
       result.append(list);
     }
-    lina.textContent = linaCopy[status];
+
+    if (body.heuristics.length > 0) {
+      const sub = document.createElement("h3");
+      sub.textContent = "Sinais e heurísticas";
+      result.append(sub);
+      const list = document.createElement("ul");
+      for (const h of body.heuristics) {
+        const li = document.createElement("li");
+        li.textContent = `[${h.severity}] ${h.explanation}`;
+        list.append(li);
+      }
+      result.append(list);
+    }
+
+    const proof = document.createElement("p");
+    proof.className = "mono";
+    const sigText = body.signatureValid ? "EIP-712 válida" : "EIP-712 não confirmada";
+    const chainText = body.onChainProof?.source === "onchain" ? "On-chain verificada" : "Snapshot local assinado";
+    proof.textContent = `Versão: ${body.registryVersion ?? "—"} · ${sigText} · Fonte: ${chainText}`;
+    result.append(proof);
+
+    if (body.linaExplanation) {
+      lina.textContent = body.linaExplanation;
+    }
   }
 
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const data = new FormData(form);
-    const kind = String(data.get("kind") ?? "");
-    const value = String(data.get("value") ?? "").trim();
+    const kind = kindSelect.value;
+    const value = valueInput.value.trim();
+    if (!value) return;
+
     result.hidden = false;
     result.dataset.status = "pending";
     result.setAttribute("aria-busy", "true");
     result.replaceChildren();
-    const pending = document.createElement("p");
-    pending.textContent = "Consultando o registro…";
-    result.append(pending);
+    const p = document.createElement("p");
+    p.textContent = "Consultando Registro Oficial assinado…";
+    result.append(p);
 
-    void fetch(`${apiBase}/verify`, {
+    try {
+      const response = await fetch(`${apiBase}/verify`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind, value }),
+      });
+      if (!response.ok) throw new Error("http");
+      const body = (await response.json()) as VerifyApiResponse;
+      renderVerifyResult(body);
+    } catch {
+      renderVerifyResult({
+        status: "cannot_confirm",
+        reasons: ["Não consegui falar com o verificador agora. Isso não confirma nem desmente o valor."],
+        heuristics: [],
+        registryVersion: null,
+        validUntil: null,
+      });
+    }
+  });
+
+  // Auto-verify from bookmarklet query ?q=...
+  const urlParams = new URLSearchParams(window.location.search);
+  const queryValue = urlParams.get("q");
+  if (queryValue) {
+    kindSelect.value = "message";
+    valueInput.value = queryValue;
+    form.requestSubmit();
+  }
+
+  // Tab 2: Client-side Forensics (Zero Upload)
+  const fileInput = document.querySelector("#forensic-file") as HTMLInputElement;
+  const forensicOutput = document.querySelector("#forensic-output") as HTMLElement;
+
+  async function runForensicCheck(bytes: Uint8Array, fileName: string, mimeType: string) {
+    forensicOutput.hidden = false;
+    forensicOutput.dataset.status = "pending";
+    forensicOutput.replaceChildren();
+    const loading = document.createElement("p");
+    loading.textContent = "Calculando SHA-256 e metadados localmente no navegador…";
+    forensicOutput.append(loading);
+
+    const report = await inspectArtifactBytes(bytes, fileName, mimeType);
+    let apiStatus: Status = "cannot_confirm";
+    let apiReason = "Sem resposta do servidor de registro; exibindo apenas inspeção forense local.";
+    let apiLabel: string | null = null;
+    let linaMsg = report.summary;
+
+    try {
+      const apiRes = await fetch(`${apiBase}/seals/artifacts/verify`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          sha256: report.sha256,
+          fileType: report.fileType === "unknown" ? "other" : report.fileType,
+          clientFlags: report.signals.map((s) => s.id),
+        }),
+      });
+      if (apiRes.ok) {
+        const json = (await apiRes.json()) as {
+          status: Status;
+          reasons: string[];
+          label: string | null;
+          linaExplanation: string;
+        };
+        apiStatus = json.status;
+        apiReason = json.reasons[0] ?? apiReason;
+        apiLabel = json.label;
+        linaMsg = json.linaExplanation;
+      }
+    } catch {
+      // keep local forensic report
+    }
+
+    forensicOutput.dataset.status = report.hasEmbeddedScriptsOrActions ? "not_recognized" : apiStatus;
+    forensicOutput.replaceChildren();
+
+    const h3 = document.createElement("h3");
+    h3.textContent = `${titles[apiStatus]} — ${report.fileName}`;
+    forensicOutput.append(h3);
+
+    const pReason = document.createElement("p");
+    pReason.textContent = apiLabel ? `${apiReason} (${apiLabel})` : apiReason;
+    forensicOutput.append(pReason);
+
+    const hashP = document.createElement("p");
+    hashP.className = "mono";
+    hashP.textContent = `SHA-256 (calculado no navegador): ${report.sha256} · Tipo: ${report.container} · Bytes: ${report.byteLength}`;
+    forensicOutput.append(hashP);
+
+    const ul = document.createElement("ul");
+    for (const sig of report.signals) {
+      const li = document.createElement("li");
+      li.textContent = `[${sig.severity}] ${sig.label}: ${sig.detail}`;
+      ul.append(li);
+    }
+    for (const [k, v] of Object.entries(report.metadata)) {
+      const li = document.createElement("li");
+      li.textContent = `Metadado ${k}: ${v}`;
+      ul.append(li);
+    }
+    forensicOutput.append(ul);
+    lina.textContent = linaMsg;
+  }
+
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    const buf = new Uint8Array(await file.arrayBuffer());
+    await runForensicCheck(buf, file.name, file.type);
+  });
+
+  document.querySelector("#sample-pdf-risky")?.addEventListener("click", () => {
+    const bytes = new TextEncoder().encode(
+      "%PDF-1.7\n<< /Producer (Editor Desconhecido) /CreationDate (D:20260101) /ModDate (D:20260601) /OpenAction << /S /JavaScript /JS (app.launchURL('https://gl1na.example')) >> /URI (https://gl1na.example/pix) >>",
+    );
+    void runForensicCheck(bytes, "boleto-falso-simulado.pdf", "application/pdf");
+  });
+
+  document.querySelector("#sample-audio-synth")?.addEventListener("click", () => {
+    const bytes = new TextEncoder().encode(
+      "ID3\x03\x00\x00\x00\x00\x00\x20TSSE\x00\x00\x00\x10ElevenLabs-VoiceClone",
+    );
+    void runForensicCheck(bytes, "audio-assessor-suspeito.mp3", "audio/mpeg");
+  });
+
+  document.querySelector("#sample-official-hash")?.addEventListener("click", () => {
+    // Empty bytes SHA-256 matches demo Cartilha Oficial v1 entry in sample-registry.json
+    void runForensicCheck(new Uint8Array(0), "cartilha-oficial-glina-v1.pdf", "application/pdf");
+  });
+
+  // Tab 3: Anti-deepfake Session Handshake
+  const genBtn = document.querySelector("#btn-gen-session") as HTMLButtonElement;
+  const advisorSelect = document.querySelector("#advisor-id") as HTMLSelectElement;
+  const sessionGenerated = document.querySelector("#session-generated") as HTMLElement;
+  const sessionVerifyForm = document.querySelector("#session-verify-form") as HTMLFormElement;
+  const sessionCodeInput = document.querySelector("#session-code-input") as HTMLInputElement;
+  const sessionResult = document.querySelector("#session-result") as HTMLElement;
+
+  genBtn.addEventListener("click", async () => {
+    try {
+      const res = await fetch(`${apiBase}/seals/session/challenge`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ advisorId: advisorSelect.value, channel: "voice_call" }),
+      });
+      const claim = (await res.json()) as {
+        sessionCode: string;
+        advisorName: string;
+        expiresAt: string;
+        signature: string;
+      };
+      sessionCodeInput.value = claim.sessionCode;
+      sessionGenerated.textContent = `Código ativo: ${claim.sessionCode} (${claim.advisorName}) · Expira em ${claim.expiresAt}`;
+    } catch {
+      sessionGenerated.textContent = "Não foi possível conectar à API local para gerar o código.";
+    }
+  });
+
+  sessionVerifyForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await fetch(`${apiBase}/seals/session/verify`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionCode: sessionCodeInput.value.trim() }),
+      });
+      const data = (await res.json()) as {
+        status: Status;
+        sessionCode: string;
+        advisorName: string | null;
+        reasons: string[];
+        linaExplanation: string;
+      };
+      sessionResult.hidden = false;
+      sessionResult.dataset.status = data.status;
+      sessionResult.replaceChildren();
+      const h = document.createElement("h3");
+      h.textContent = `${titles[data.status]} — ${data.sessionCode}`;
+      const p = document.createElement("p");
+      p.textContent = data.reasons.join(" ");
+      sessionResult.append(h, p);
+      lina.textContent = data.linaExplanation;
+    } catch {
+      sessionResult.hidden = false;
+      sessionResult.dataset.status = "cannot_confirm";
+      sessionResult.textContent = "Erro ao consultar API de sessão.";
+    }
+  });
+
+  // Tab 4: Signed Communiques
+  const communiquesList = document.querySelector("#communiques-list") as HTMLElement;
+  const communiqueResult = document.querySelector("#communique-verify-result") as HTMLElement;
+
+  async function loadCommuniques() {
+    try {
+      const res = await fetch(`${apiBase}/seals/communiques`);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        communiques: Array<{
+          id: string;
+          code: string;
+          title: string;
+          body: string;
+          issuedAt: string;
+          validUntil: string;
+          registryVersion: number;
+          signer: string;
+          signature: string;
+        }>;
+      };
+      communiquesList.replaceChildren();
+      for (const item of data.communiques) {
+        const card = document.createElement("div");
+        card.className = "kpi-card";
+        card.style.marginBottom = "0.75rem";
+        const title = document.createElement("h3");
+        title.textContent = `${item.code} — ${item.title}`;
+        const body = document.createElement("p");
+        body.textContent = item.body;
+        const meta = document.createElement("p");
+        meta.className = "mono";
+        meta.textContent = `Assinante: ${item.signer} · Assinatura: ${item.signature.slice(0, 24)}…`;
+
+        const row = document.createElement("div");
+        row.className = "btn-row";
+        const btnValid = document.createElement("button");
+        btnValid.type = "button";
+        btnValid.className = "btn";
+        btnValid.textContent = "Conferir Assinatura EIP-712";
+        btnValid.addEventListener("click", () => void verifyCommunique(item));
+
+        const btnTamper = document.createElement("button");
+        btnTamper.type = "button";
+        btnTamper.className = "btn btn-secondary";
+        btnTamper.textContent = "Simular Adulteração (alterar 1 palavra)";
+        btnTamper.addEventListener("click", () =>
+          void verifyCommunique({ ...item, body: `${item.body} [PIX FALSO]` }),
+        );
+
+        row.append(btnValid, btnTamper);
+        card.append(title, body, meta, row);
+        communiquesList.append(card);
+      }
+    } catch {
+      communiquesList.textContent = "Conecte a API local para listar comunicados EIP-712.";
+    }
+  }
+
+  async function verifyCommunique(doc: Record<string, unknown>) {
+    const res = await fetch(`${apiBase}/seals/communiques/verify`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ kind, value }),
-    })
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error("http");
-        }
-        const body = readBody(await response.json());
-        if (!body) {
-          throw new Error("shape");
-        }
-        const details = [
-          ...body.heuristics.map((heuristic) => heuristic.explanation),
-          body.registryVersion === null ? "" : `Versão do registro: ${body.registryVersion}.`,
-          body.validUntil ? `Válido até: ${body.validUntil}.` : "",
-        ].filter((line) => line.length > 0);
-        showMessage(body.status, body.reasons, details);
-      })
-      .catch(() => {
-        showMessage("cannot_confirm", [
-          "Não consegui falar com o verificador agora. Isso não confirma nem desmente o valor.",
-        ], []);
-      });
-  });
+      body: JSON.stringify(doc),
+    });
+    const out = (await res.json()) as {
+      status: Status;
+      code: string;
+      reasons: string[];
+      linaExplanation: string;
+    };
+    communiqueResult.hidden = false;
+    communiqueResult.dataset.status = out.status;
+    communiqueResult.replaceChildren();
+    const h = document.createElement("h3");
+    h.textContent = `${titles[out.status]} — ${out.code}`;
+    const p = document.createElement("p");
+    p.textContent = out.reasons.join(" ");
+    communiqueResult.append(h, p);
+    lina.textContent = out.linaExplanation;
+  }
+
+  void loadCommuniques();
 </script>
