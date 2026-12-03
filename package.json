@@ -16,9 +16,10 @@
   "scripts": {
     "dev:site": "npm run dev -w @verity/site",
     "dev:api": "npm run dev -w @verity/api",
-    "test": "npm run build -w @verity/shared && npm run test --workspaces --if-present",
+    "test": "npm run build -w @verity/shared && npm run build -w @verity/api && npm run test --workspaces --if-present",
     "lint": "eslint .",
-    "typecheck": "npm run build -w @verity/shared && npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run build -w @verity/shared && npm run build -w @verity/api && npm run typecheck --workspaces --if-present",
+    "publish:local": "npm run publish:local -w @verity/contracts",
     "build": "npm run build -w @verity/shared && npm run build -w @verity/api && npm run build -w @verity/site",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
