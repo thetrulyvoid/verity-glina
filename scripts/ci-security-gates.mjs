@@ -1,13 +1,15 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { getAddress } from "viem";
+import { z } from "zod";
 import {
   benchmarkCaseSchema,
   hashRegistry,
+  recoverRegistrySigner,
   runAntiPhishingBenchmark,
   signedRegistrySchema,
   verifyRegistryEip712,
 } from "../packages/shared/dist/index.js";
-import { z } from "zod";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
@@ -19,23 +21,36 @@ function writeSummary(markdown) {
   console.log(markdown);
 }
 
+async function isRegistrySignatureValid(registry) {
+  try {
+    const recovered = await recoverRegistrySigner(registry);
+    if (getAddress(recovered) === getAddress(registry.signer)) {
+      return true;
+    }
+  } catch {
+    // fallback EIP-712
+  }
+  const eip712 = await verifyRegistryEip712(registry);
+  return eip712.valid;
+}
+
 async function runRegistryGate() {
   const regPath = resolve(ROOT, "apps/api/data/sample-registry.json");
   const raw = JSON.parse(readFileSync(regPath, "utf8"));
   const registry = signedRegistrySchema.parse(raw);
-  const sig = await verifyRegistryEip712(registry);
+  const valid = await isRegistrySignatureValid(registry);
   const canonicalHash = hashRegistry(registry);
 
-  if (!sig.valid) {
-    throw new Error("EIP-712 signature check failed for sample-registry.json");
+  if (!valid) {
+    throw new Error("Cryptographic signature check failed for sample-registry.json");
   }
 
   writeSummary(
     [
-      "### 🔐 Registro Oficial EIP-712 Gate",
+      "### 🔐 Registro Oficial Assinado Gate",
       `- **Versão:** \`${registry.version}\``,
       `- **Assinante:** \`${registry.signer}\``,
-      `- **Assinatura EIP-712:** Válida ✅`,
+      `- **Assinatura Criptográfica:** Válida ✅`,
       `- **Hash canônico (\`keccak256\`):** \`${canonicalHash}\``,
       `- **Entradas ativas/revogadas:** ${registry.entries.length}`,
       "",
@@ -50,11 +65,11 @@ async function runBenchmarkGate(registryArg) {
     signedRegistrySchema.parse(
       JSON.parse(readFileSync(resolve(ROOT, "apps/api/data/sample-registry.json"), "utf8")),
     );
-  const sig = await verifyRegistryEip712(registry);
+  const sigValid = await isRegistrySignatureValid(registry);
   const datasetPath = resolve(ROOT, "docs/mensagens-sinteticas.json");
   const cases = z.array(benchmarkCaseSchema).parse(JSON.parse(readFileSync(datasetPath, "utf8")));
   const report = runAntiPhishingBenchmark(cases, registry, new Date("2026-06-01T00:00:00.000Z"), {
-    signatureValid: sig.valid,
+    signatureValid: sigValid,
   });
 
   writeSummary(

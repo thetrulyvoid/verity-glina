@@ -1,4 +1,10 @@
-export { canonicalize, hashCanonical, hashRegistry, signingPayload } from "./canonical.js";
+export {
+  canonicalize,
+  hashCanonical,
+  hashRegistry,
+  signingPayload,
+  type RegistryPayload,
+} from "./canonical.js";
 export {
   COMMUNIQUE_EIP712_TYPES,
   DEFAULT_EIP712_CHAIN_ID,
@@ -44,9 +50,22 @@ export {
   type LinaNarratorPort,
 } from "./lina.js";
 export {
+  PUBLISHER_ROLE,
+  SIGNER_ROLE,
+  assessCommitment,
+  entryMayBeOfficial,
+  recoverRegistrySigner,
+  signRegistry,
+  validUntilUnix,
+  type CommitmentVerdict,
+  type OnChainVersion,
+} from "./protocol.js";
+export {
   artifactHashVerifyRequestSchema,
+  readRegistryPayload,
   registryEntrySchema,
   registryEntryTypeSchema,
+  registryPayloadSchema,
   sessionHandshakeChallengeRequestSchema,
   sessionHandshakeVerifyRequestSchema,
   signedCommuniqueSchema,

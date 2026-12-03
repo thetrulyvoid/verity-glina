@@ -2,15 +2,17 @@ import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { readFileSync } from "node:fs";
 import type Database from "better-sqlite3";
 import {
+  assessCommitment,
   buildRegistryIndex,
   hashRegistry,
+  recoverRegistrySigner,
   signedRegistrySchema,
   verifyRegistryEip712,
   type OnChainProof,
   type RegistryIndex,
   type SignedRegistry,
 } from "@verity/shared";
-import type { Hex } from "viem";
+import { getAddress, type Hex } from "viem";
 import { ChainGatewayService } from "../chain/chain-gateway.service.js";
 import { APP_LOGGER, APP_OPTIONS, DATABASE_CONN, type AppOptions } from "../config/tokens.js";
 import type { Logger } from "../logger.js";
@@ -45,23 +47,37 @@ export class RegistryService implements OnModuleInit {
     await this.reloadRegistry();
   }
 
+  private async verifyRegistrySignature(parsed: SignedRegistry): Promise<boolean> {
+    try {
+      const recovered = await recoverRegistrySigner(parsed);
+      if (getAddress(recovered) === getAddress(parsed.signer)) {
+        return true;
+      }
+    } catch {
+      // fall through to EIP-712 check
+    }
+    const eip712 = await verifyRegistryEip712(parsed);
+    return eip712.valid;
+  }
+
   async reloadRegistry(): Promise<void> {
     try {
       const raw: unknown = JSON.parse(readFileSync(this.options.sampleRegistryPath, "utf8"));
       const parsed = signedRegistrySchema.parse(raw);
-      const check = await verifyRegistryEip712(parsed);
+      const canonicalHash = hashRegistry(parsed);
+      const valid = await this.verifyRegistrySignature(parsed);
 
       this.registry = parsed;
       this.index = buildRegistryIndex(parsed);
-      this.registryHash = check.registryHash;
-      this.signatureValid = check.valid;
+      this.registryHash = canonicalHash;
+      this.signatureValid = valid;
 
-      if (!check.valid) {
+      if (!valid) {
         this.siem.recordEvent({
           type: "invalid_registry_signature",
           severity: "critical",
           source: "registry-loader",
-          summary: "Assinatura EIP-712 do registro ativo não confere com o assinante.",
+          summary: "Assinatura criptográfica do registro ativo não confere com o assinante.",
         });
       }
 
@@ -80,7 +96,7 @@ export class RegistryService implements OnModuleInit {
           )
           .run(
             parsed.version,
-            check.registryHash,
+            canonicalHash,
             parsed.validUntil,
             JSON.stringify(parsed),
             (this.options.now ?? (() => new Date()))().toISOString(),
@@ -97,6 +113,7 @@ export class RegistryService implements OnModuleInit {
 
   async getSnapshot(): Promise<RegistrySnapshot> {
     const contractAddress = this.chain.getContractAddress();
+    const now = (this.options.now ?? (() => new Date()))();
     if (!this.registry) {
       return {
         registry: null,
@@ -136,17 +153,18 @@ export class RegistryService implements OnModuleInit {
 
     const onChain = await this.chain.readRegistryVersion(this.registry.version);
     if (onChain) {
-      const expectedHash = hashRegistry(this.registry);
+      const verdict = await assessCommitment(this.registry, onChain, now);
       const hashMatchesOnChain =
-        onChain.exists && onChain.registryHash.toLowerCase() === expectedHash.toLowerCase();
+        onChain.exists &&
+        onChain.registryHash.toLowerCase() === hashRegistry(this.registry).toLowerCase();
 
       return {
         registry: this.registry,
         index: this.index,
         registryHash: this.registryHash,
-        signatureValid: this.signatureValid,
+        signatureValid: this.signatureValid && verdict !== "signature_invalid",
         onChainProof: {
-          verified: onChain.exists && hashMatchesOnChain && !onChain.revoked,
+          verified: verdict === "usable",
           chainId: onChain.chainId,
           contractAddress: onChain.contractAddress,
           version: onChain.version,

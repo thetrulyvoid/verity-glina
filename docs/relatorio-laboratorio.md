@@ -1,6 +1,6 @@
 # Relatório do Laboratório de Segurança (Red Team vs Blue Team)
 
-Executado em: `2026-12-03T18:39:01.014Z` (exclusivamente em `127.0.0.1`).
+Executado em: `2026-12-03T18:53:55.202Z` (exclusivamente em `127.0.0.1`).
 
 - **Sistema testado:** Portal do Atualizador Glina (Fictício, 127.0.0.1)
 - **Escopo isolado:** `lab/vulnerable-app` (alvo intencionalmente frágil) vs `lab/hardened-app` (cópia blindada espelhada). A API principal (`apps/api`) permanece 100% blindada.
@@ -19,7 +19,7 @@ Executado em: `2026-12-03T18:39:01.014Z` (exclusivamente em `127.0.0.1`).
 ## Teste de Sobrecarga (Negação de Serviço / DoS)
 
 - **Ferramenta:** `autocannon` (20 conexões simultâneas em `127.0.0.1`)
-- **Total de requisições:** 6830 (3415.5 req/s médios)
-- **Bloqueios HTTP 429 (Rate Limit):** 6812
+- **Total de requisições:** 6790 (3395.5 req/s médios)
+- **Bloqueios HTTP 429 (Rate Limit):** 6772
 - **Erros de socket / Timeouts:** 0 erros / 0 timeouts
 - **Eventos capturados pelo Mini-SIEM:** 50

@@ -1,7 +1,8 @@
-import { hashRegistry, signedRegistrySchema } from "@verity/shared";
+import { hashRegistry, signedRegistrySchema, validUntilUnix } from "@verity/shared";
 import { network } from "hardhat";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { getAddress } from "viem";
 
 const connection = await network.create();
 const { viem } = connection;
@@ -17,10 +18,21 @@ if (!admin || !investor || !collector) {
 const samplePath = resolve(import.meta.dirname, "../../apps/api/data/sample-registry.json");
 const registry = signedRegistrySchema.parse(JSON.parse(readFileSync(samplePath, "utf8")));
 const registryHash = hashRegistry(registry);
-const validUntilUnix = BigInt(Math.floor(Date.parse(registry.validUntil) / 1000));
+const validUntil = validUntilUnix(registry.validUntil);
+const signerAddress = getAddress(registry.signer);
 
 const officialRegistry = await viem.deployContract("RegistroOficial", [admin.account.address]);
-await officialRegistry.write.publish([BigInt(registry.version), registryHash, validUntilUnix]);
+const signerRole = await officialRegistry.read.SIGNER_ROLE();
+if (!(await officialRegistry.read.hasRole([signerRole, signerAddress]))) {
+  await officialRegistry.write.grantRole([signerRole, signerAddress]);
+}
+
+await officialRegistry.write.publish([
+  BigInt(registry.version),
+  registryHash,
+  validUntil,
+  signerAddress,
+]);
 
 const token = await viem.deployContract("MockGlinaUSD", [investor.account.address]);
 const vault = await viem.deployContract("MockGlinaVault", [token.address]);
@@ -38,6 +50,7 @@ const deployment = {
   mockDrainer: drainer.address,
   publishedVersion: registry.version,
   publishedHash: registryHash,
+  signer: signerAddress,
   investor: investor.account.address,
   updatedAt: new Date().toISOString(),
 };

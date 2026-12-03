@@ -57,29 +57,60 @@ export const registryEntrySchema = z
     }
   });
 
-export const signedRegistrySchema = z
+export const registryPayloadSchema = z
   .strictObject({
     version: z.number().int().positive(),
     issuedAt: z.iso.datetime(),
     validUntil: z.iso.datetime(),
     entries: z.array(registryEntrySchema).min(1),
     signer: z.string().refine((value) => isAddress(value), { message: "invalid_signer" }),
-    signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/),
   })
-  .superRefine((registry, ctx) => {
-    if (Date.parse(registry.validUntil) <= Date.parse(registry.issuedAt)) {
-      ctx.addIssue({
-        code: "custom",
-        message: "validity_out_of_order",
-        path: ["validUntil"],
-      });
-    }
-  });
+  .superRefine(refineValidity);
+
+export const signedRegistrySchema = registryPayloadSchema.extend({
+  signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/),
+});
 
 export const verifyRequestSchema = z.strictObject({
   kind: z.enum(["domain", "wallet", "channel", "message", "communique", "artifact_hash"]),
   value: z.string().trim().min(1).max(2000),
 });
+
+interface IssueContext {
+  addIssue(issue: { code: "custom"; message: string; path: (string | number)[] }): void;
+}
+
+function refineValidity(
+  registry: { issuedAt: string; validUntil: string },
+  ctx: IssueContext,
+): void {
+  if (!isWholeSeconds(registry.issuedAt)) {
+    ctx.addIssue({ code: "custom", message: "issued_at_subsecond", path: ["issuedAt"] });
+  }
+  if (!isWholeSeconds(registry.validUntil)) {
+    ctx.addIssue({ code: "custom", message: "valid_until_subsecond", path: ["validUntil"] });
+  }
+  if (Date.parse(registry.validUntil) <= Date.parse(registry.issuedAt)) {
+    ctx.addIssue({
+      code: "custom",
+      message: "validity_out_of_order",
+      path: ["validUntil"],
+    });
+  }
+}
+
+function isWholeSeconds(iso: string): boolean {
+  const millis = Date.parse(iso);
+  return Number.isFinite(millis) && millis % 1000 === 0;
+}
+
+export function readRegistryPayload(value: unknown): RegistryPayload {
+  if (typeof value === "object" && value !== null && "signature" in value) {
+    const { signature: _signature, ...payload } = signedRegistrySchema.parse(value);
+    return payload;
+  }
+  return registryPayloadSchema.parse(value);
+}
 
 export const signedCommuniqueSchema = z
   .strictObject({
@@ -135,6 +166,7 @@ export const artifactHashVerifyRequestSchema = z.strictObject({
 
 export type RegistryEntryType = z.infer<typeof registryEntryTypeSchema>;
 export type RegistryEntry = z.infer<typeof registryEntrySchema>;
+export type RegistryPayload = z.infer<typeof registryPayloadSchema>;
 export type SignedRegistry = z.infer<typeof signedRegistrySchema>;
 export type VerifyRequest = z.infer<typeof verifyRequestSchema>;
 export type SignedCommunique = z.infer<typeof signedCommuniqueSchema>;

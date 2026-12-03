@@ -17,6 +17,8 @@ Golpes modernos no mercado financeiro e Web3 atacam **três frentes simultâneas
 
 ### Como o Verity Glina resolve as 3 frentes de ponta a ponta
 
+As regras formais estão em [`docs/protocolo.md`](docs/protocolo.md) e na página `/protocolo`. O contrato `RegistroOficial.sol` separa administrador, quem assina a lista (`SIGNER_ROLE`) e quem publica o hash on-chain (`PUBLISHER_ROLE`), guardando versão, hash, validade e assinante enquanto a lista assinada fica fora da cadeia.
+
 - **Verificação em 10 Segundos + Selo Criptográfico Anti-Golpe**:
   - Conferência de **domínios, carteiras, canais, comunicados assinados (EIP-712)** e **mensagens longas de WhatsApp/Telegram** (extração automática de links, carteiras, handles e códigos).
   - **Handshake Anti-Deepfake (Código de Sessão Dinâmico)**: código/QR com validade curta assinado criptograficamente para o investidor validar um assessor ao vivo durante uma ligação ou conversa.
@@ -335,10 +337,17 @@ npm run dev:site
 - API: `http://127.0.0.1:3000`
 - Site: `http://127.0.0.1:4321`
 
-Contratos (`contracts/`):
+Contratos e publicação local (`contracts/`):
 
 ```bash
-npm test -w @verity/contracts
+npm run publish:local
+```
+
+O comando lê `apps/api/data/sample-registry.json` (ou `REGISTRY_FILE`), assina novamente com `SIGNER_PRIVATE_KEY` (padrão fictício `0x0000…0001`, endereço `0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf`), grava a versão no SQLite da API (`DATABASE_PATH`) e publica no `RegistroOficial` da rede simulada do Hardhat (concedendo `SIGNER_ROLE` caso necessário).
+
+Deploy opcional na Sepolia:
+
+```bash
 npm run deploy:sepolia -w @verity/contracts
 ```
 
@@ -356,14 +365,18 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
+npm run demo:check
 ```
+
+Consulte também [`docs/arquitetura-e-stack.md`](docs/arquitetura-e-stack.md) para a justificativa detalhada de arquitetura e escolhas de stack (incluindo a evolução da API para NestJS modular).
 
 ---
 
 ## 8. Uso de IA e Transparência
 
-- **Fase 1 (Scaffolding inicial):** Cursor + Grok 4.7 para estrutura inicial do monorepo, contrato `RegistroOficial.sol`, esqueleto Express/Astro e CI.
-- **Planejamento e Evolução (Fases 2–8):** Arquitetura e plano agent-native refinados para execução modular por agentes de IA com validação determinística por testes automatizados, benchmarks de falsos positivos e revisão humana de todas as falas da Lina e decisões de segurança.
+- **Fase 1 (Scaffolding inicial):** Cursor + Grok 4.7 para estrutura inicial do monorepo, contrato `RegistroOficial.sol`, esqueleto inicial, documentação de base e CI.
+- **Integração & Protocolo (`feat/operator-publish`):** Fechamento do protocolo (`SIGNER_ROLE`, `PUBLISHER_ROLE`, validade e as duas revogações) e fluxo do operador (`npm run publish:local`) gravando no SQLite e na rede simulada.
+- **Planejamento e Evolução (Fases 2–8):** Refatoração da API para NestJS modular (SOLID/Clean Code), Firewall Web3 pré-assinatura com simulação EVM, Laboratório dual-container completo com ataques/defesas e testes, Benchmark anti-phishing, War Room de resposta a incidentes e esteiras DevSecOps — com revisão humana de todas as falas da Lina e decisões de segurança.
 
 ## Licença
 

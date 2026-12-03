@@ -1,5 +1,5 @@
 {
-  "executedAt": "2026-12-03T18:39:01.014Z",
+  "executedAt": "2026-12-03T18:53:55.202Z",
   "mode": "dual_container_verified",
   "targetSystem": "Portal do Atualizador Glina (Fictício, 127.0.0.1)",
   "findings": [
@@ -104,12 +104,12 @@
     "url": "http://127.0.0.1:<ephemeral>/health",
     "connections": 20,
     "durationSeconds": 2,
-    "requestsPerSecAvg": 3415.5,
-    "totalRequests": 6830,
-    "status4xxRateLimited": 6812,
+    "requestsPerSecAvg": 3395.5,
+    "totalRequests": 6790,
+    "status4xxRateLimited": 6772,
     "errors": 0,
     "timeouts": 0,
-    "latencyAvgMs": 5.3,
+    "latencyAvgMs": 5.34,
     "serviceHealthyUnderLoad": true
   },
   "siemEventsCapturedOnHardened": 50

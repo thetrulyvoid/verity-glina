@@ -5,19 +5,51 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 
 <BaseLayout
   title="Protocolo, Benchmark & Widget"
-  description="Cadeia de confiança EIP-712 + RegistroOficial.sol, matriz de confusão do benchmark anti-phishing e bookmarklet multicanal."
+  description="Papéis SIGNER_ROLE e PUBLISHER_ROLE, duas revogações, benchmark anti-phishing e bookmarklet multicanal."
 >
   <h1>Protocolo, Benchmark & Bookmarklet</h1>
   <p class="lead">
-    Entenda a cadeia criptográfica do Registro Oficial, veja a precisão e taxa de falsos positivos
-    ao vivo sobre 40 casos sintéticos e instale o atalho de verificação rápida.
+    A lista de canais fica fora da cadeia e vai assinada. O contrato guarda o hash dessa lista, a
+    validade em segundos e quem assinou.
   </p>
 
+  <div class="grid-3">
+    <section class="panel">
+      <h2>Quem assina</h2>
+      <p>
+        Uma conta com <code>SIGNER_ROLE</code> assina a lista. Outra com
+        <code>PUBLISHER_ROLE</code> grava o hash no contrato e só pode apontar um assinante
+        autorizado.
+      </p>
+    </section>
+    <section class="panel">
+      <h2>O que vai para a cadeia</h2>
+      <p>
+        Versão, hash <code>keccak256</code>, validade em segundos e endereço do assinante. A lista e
+        os rótulos permanecem fora da cadeia.
+      </p>
+    </section>
+    <section class="panel">
+      <h2>Duas revogações</h2>
+      <p>
+        Uma <strong>entrada revogada</strong> tira apenas um canal da lista. Uma
+        <strong>versão revogada</strong> no contrato funciona como freio de emergência e retira a
+        lista inteira.
+      </p>
+    </section>
+  </div>
+
   <section class="panel">
-    <h2>Registro Oficial Ativo (EIP-712 + Prova On-Chain)</h2>
+    <h2>Registro Oficial Ativo (Assinatura + Prova On-Chain)</h2>
     <div id="registry-info" class="note">Consultando GET /registry/status…</div>
     <p style="margin-top:0.75rem;">
-      <a id="swagger-link" class="btn btn-secondary" href="http://127.0.0.1:3000/docs" target="_blank" rel="noopener noreferrer">
+      <a
+        id="swagger-link"
+        class="btn btn-secondary"
+        href="http://127.0.0.1:3000/docs"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
         Abrir Documentação Interativa da API (Swagger / OpenAPI)
       </a>
     </p>
@@ -60,7 +92,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   </section>
 
   <Lina
-    text="Medimos falsos positivos em CI para que avisos de segurança reais não atrapalhem comunicações legítimas."
+    text="Uma entrada revogada é um canal que saiu da lista. Uma versão revogada é a lista inteira que deixou de valer. Nenhuma das duas escolhe um investimento por você."
   />
 </BaseLayout>
 
@@ -101,7 +133,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         };
         regBox.replaceChildren();
         const p1 = document.createElement("p");
-        p1.textContent = `Versão: ${reg.version} · Entradas: ${reg.entryCount} · Assinatura EIP-712: ${
+        p1.textContent = `Versão: ${reg.version} · Entradas: ${reg.entryCount} · Assinatura: ${
           reg.signatureValid ? "Válida ✅" : "Inválida ❌"
         } · Fonte: ${reg.onChainProof.source}`;
         const p2 = document.createElement("p");

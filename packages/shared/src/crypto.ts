@@ -8,14 +8,14 @@ import type {
 } from "./registry.js";
 
 /**
- * Chave pública de desenvolvimento do Hardhat Account #0.
+ * Chave placeholder fictícia do .env.example (0x0000...0001).
  * Usada exclusivamente para cenários fictícios locais e testes automatizados.
  * NUNCA use em produção nem com fundos reais.
  */
 export const FICTIONAL_DEMO_SIGNER_KEY: Hex =
-  "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
+  "0x0000000000000000000000000000000000000000000000000000000000000001";
 export const FICTIONAL_DEMO_SIGNER_ADDRESS: Address =
-  "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
+  "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf";
 
 export const DEFAULT_EIP712_CHAIN_ID = 31337;
 export const DEFAULT_VERIFYING_CONTRACT: Address =

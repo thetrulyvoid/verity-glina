@@ -1,7 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { DEMO_GLINA_TOKEN, DEMO_GLINA_VAULT, FICTIONAL_DEMO_SIGNER_KEY } from "@verity/shared";
+import {
+  DEMO_GLINA_TOKEN,
+  DEMO_GLINA_VAULT,
+  type OnChainVersion,
+} from "@verity/shared";
 import {
   createPublicClient,
   createWalletClient,
@@ -13,8 +17,12 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { APP_OPTIONS, type AppOptions } from "../config/tokens.js";
 
+// Hardhat Account #0 placeholder used solely as local publisher tx sender in demos
+const LOCAL_PUBLISHER_KEY: Hex =
+  "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
+
 const REGISTRY_ABI = parseAbi([
-  "function get(uint64 version) view returns ((uint64 version, bytes32 registryHash, uint64 validUntil, bool exists, bool revoked, string revokeReason))",
+  "function get(uint64 version) view returns ((uint64 version, bytes32 registryHash, uint64 validUntil, address signer, bool exists, bool revoked, string revokeReason))",
   "function revoke(uint64 version, string reason)",
 ]);
 
@@ -25,13 +33,9 @@ export interface LocalDeploymentAddresses {
   mockDrainer?: Address;
 }
 
-export interface OnChainVersionRecord {
+export interface OnChainVersionRecord extends OnChainVersion {
   chainId: number;
   contractAddress: Address;
-  version: number;
-  registryHash: Hex;
-  exists: boolean;
-  revoked: boolean;
   revokeReason: string;
 }
 
@@ -79,6 +83,8 @@ export class ChainGatewayService {
         contractAddress: this.contractAddress,
         version: Number(record.version),
         registryHash: record.registryHash,
+        validUntil: record.validUntil,
+        signer: record.signer,
         exists: record.exists,
         revoked: record.revoked,
         revokeReason: record.revokeReason,
@@ -91,7 +97,7 @@ export class ChainGatewayService {
   async revokeRegistryVersion(version: number, reason: string): Promise<string | null> {
     if (!this.rpcUrl || !this.contractAddress) return null;
     try {
-      const account = privateKeyToAccount(this.options.demoSignerKey ?? FICTIONAL_DEMO_SIGNER_KEY);
+      const account = privateKeyToAccount(LOCAL_PUBLISHER_KEY);
       const walletClient = createWalletClient({
         account,
         transport: http(this.rpcUrl, { timeout: 1_500, retryCount: 0 }),
