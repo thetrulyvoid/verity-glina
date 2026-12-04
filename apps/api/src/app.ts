@@ -29,7 +29,7 @@ export async function createApp(options: AppOptions): Promise<AppHandle> {
 
   const expressApp = nestApp.getHttpAdapter().getInstance() as Express;
   expressApp.disable("x-powered-by");
-  expressApp.set("trust proxy", false);
+  expressApp.set("trust proxy", options.trustProxy ?? false);
 
   expressApp.use(
     helmet({
@@ -40,9 +40,10 @@ export async function createApp(options: AppOptions): Promise<AppHandle> {
 
   expressApp.use(express.json({ limit: "16kb" }));
 
+  const allowedOrigins = new Set(options.siteOrigins.map((o) => o.replace(/\/$/, "")));
   expressApp.use((req: Request, res: Response, next: NextFunction) => {
     const origin = req.header("origin");
-    if (origin && options.siteOrigins.includes(origin)) {
+    if (origin && allowedOrigins.has(origin)) {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Vary", "Origin");
       res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");

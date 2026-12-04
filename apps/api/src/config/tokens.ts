@@ -27,6 +27,7 @@ export interface AppOptions {
   demoSignerKey?: Hex;
   rateLimit?: boolean;
   rateLimitMax?: number;
+  trustProxy?: boolean | number;
   now?: () => Date;
   logger?: Logger;
   linaLlmEnabled?: boolean;

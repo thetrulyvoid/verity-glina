@@ -20,3 +20,5 @@ contracts/.local-deployment.json
 
 *.log
 .DS_Store
+.vercel/
+apps/api/data/mensagens-sinteticas.json
